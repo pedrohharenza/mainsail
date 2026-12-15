@@ -20,6 +20,8 @@ export interface PrinterState
     endstops?: PrinterEndstopsStatus
     /** Metadata of the file in print_stats.filename */
     current_file?: GcodeMetadata
+    /** Fallback for machines without a firmware-provided relative Z reference. */
+    modeZOrigin?: number
     /** Printer objects, that are not typed (e.g. of unknown extensions) */
     [key: string]: unknown
 }

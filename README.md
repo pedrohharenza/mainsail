@@ -62,7 +62,11 @@ Select a mode on the dashboard and confirm the change. Click the matching sample
 Try jogging the toolhead, sending `M114` from the console, pausing a job, or opening **G-Code Viewer → Current File**.
 The sidebar uses the existing viewer in all modes. CNC support here simulates motion only.
 
-The simulator supports a subset of Moonraker and G-code. Files are read-only samples. Motion and temperatures are
+In Laser mode, select an uploaded file from **Live position** or choose **View 2D** in a file's context menu.
+The preview follows the active laser job automatically. The simulator accepts preview uploads up to 10 MiB in
+the G-Code Files root. These files stay in memory until the server restarts. Only built-in samples can run jobs.
+
+The simulator supports a subset of Moonraker and G-code. Motion and temperatures are
 approximations. All connected tabs share the virtual machine. Refreshing the page preserves its state.
 Stop the server with Ctrl+C and restart it to reset settings, job history, and machine state.
 The regular `npm run serve` command and production build use the normal connection settings.

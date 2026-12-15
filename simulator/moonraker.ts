@@ -15,7 +15,7 @@ const samples = new Map([
             ...square.slice(1).map((line, i) => line + ' E' + (i + 5) * 4),
         ],
     ],
-    ['laser-outline.gcode', ['G90', ...square]],
+    ['laser-outline.gcode', ['G90', 'G0 X60 Y60 F3000', 'M4 S500', ...square.slice(1), 'M5']],
     [
         'cnc-holes.gcode',
         ['G90', 'G1 Z10 F1500', ...square.slice(0, 4).flatMap((line) => [line, 'G1 Z2 F300', 'G1 Z10 F1500'])],
@@ -25,7 +25,7 @@ export const files = new Map([...samples].map(([filename, lines]) => [filename, 
 const modified = Math.floor(Date.now() / 1000)
 function metadata(filename: string) {
     const body = files.get(filename)
-    if (!body) throw Error('Sample file not found')
+    if (!body) throw Error('File not found')
     return {
         filename,
         size: body.length,
@@ -54,12 +54,43 @@ export type Subscription = NonNullable<Params['objects']>
 type Notify = (method: string, data?: unknown) => void
 
 export class Moonraker {
+    readonly systemStats = { cpu_temp: 34, system_cpu_usage: { cpu: 1 }, network: {} }
     machine = new Machine()
     private database = new Map<string, Record<string, unknown>>()
     private jobs: HistoryJob[] = []
     private shutdown = false
     private events: { type: string; message: string; time: number }[] = []
     constructor(private notify: Notify) {}
+
+    // Uploads exist only in this simulator instance and never enter the command interpreter.
+    private uploads = new Map<string, { body: string; modified: number }>()
+
+    readFile(name: string) {
+        return files.get(name) ?? this.uploads.get(name)?.body
+    }
+
+    private fileMetadata(filename: string) {
+        const upload = this.uploads.get(filename)
+        if (!upload) return metadata(filename)
+        return {
+            filename,
+            modified: upload.modified,
+            size: Buffer.byteLength(upload.body),
+            permissions: 'r',
+            thumbnails: [],
+        }
+    }
+
+    upload(filename: string, body: string) {
+        if (!body || files.has(filename) || !/^[^/\\]+\.(gcode|g|gco|nc)$/i.test(filename))
+            throw Error('Choose a unique G-code filename')
+        const modified = Date.now() / 1000
+        const action = this.uploads.has(filename) ? 'modify_file' : 'create_file'
+        this.uploads.set(filename, { body, modified })
+        const item = { root: 'gcodes', path: filename, modified, size: Buffer.byteLength(body), permissions: 'r' }
+        this.notify('notify_filelist_changed', { action, item })
+        return { action, item, print_started: false, print_queued: false }
+    }
 
     snapshot(objects: Subscription) {
         const status: Record<string, object> = {}
@@ -159,10 +190,8 @@ export class Moonraker {
                 }
             case 'machine.proc_stats':
                 return {
-                    cpu_temp: 34,
+                    ...this.systemStats,
                     system_uptime: process.uptime(),
-                    system_cpu_usage: { cpu: 1 },
-                    network: {},
                     moonraker_stats: [],
                     throttled_state: { bits: 0, flags: [] },
                 }
@@ -188,14 +217,17 @@ export class Moonraker {
                 if (!['config', 'gcodes'].includes(name)) throw Error('Unknown directory')
                 return {
                     dirs: [],
-                    files: name === 'gcodes' ? [...files.keys()].map(metadata) : [],
+                    files:
+                        name === 'gcodes'
+                            ? [...files.keys(), ...this.uploads.keys()].map((name) => this.fileMetadata(name))
+                            : [],
                     disk_usage: { total: 1000000, used: 1000, free: 999000 },
-                    root_info: { name, permissions: 'r' },
+                    root_info: { name, permissions: name === 'gcodes' ? 'rw' : 'r' },
                 }
             }
             case 'server.files.metadata':
             case 'server.files.metascan':
-                return metadata(p.filename ?? '')
+                return this.fileMetadata(p.filename ?? '')
             case 'server.history.list':
                 return {
                     count: this.jobs.length,
@@ -276,10 +308,14 @@ export class Moonraker {
             case 'printer.print.start': {
                 const filename = p.filename ?? ''
                 const body = files.get(filename)
-                if (!body) throw Error('Unknown sample')
+                if (!body)
+                    throw Error('Simulator uploads are preview-only. Select a built-in sample to simulate a job.')
                 if (!filename.startsWith(this.machine.status.machine_mode.mode + '-'))
                     throw Error('Select the matching machine mode first')
-                if (this.machine.status.toolhead.homed_axes.length < 3) throw Error('Home all axes first')
+                const { toolhead, machine_mode } = this.machine.status
+                const required = machine_mode.mode === 'printer' ? 'xyz' : 'xy'
+                if ([...required].some((axis) => !toolhead.homed_axes.includes(axis)))
+                    throw Error('Home ' + required.toUpperCase() + ' first')
                 this.machine.start(filename, body)
                 const job: HistoryJob = {
                     job_id: String(this.jobs.length + 1),

@@ -12,6 +12,10 @@ import { isHiddenDirectory, moveKeys, removeKeys, splitPath, toEntry } from '@/s
 import type { FilePermission, GcodeMetadata } from '@/types/moonraker/FileManagerRPC'
 
 export const mutations: MutationTree<FileState> = {
+    setLaserPreview(state, filename: string | null) {
+        state.laserPreview = filename
+    },
+
     reset(state) {
         Object.assign(state, getDefaultState())
     },

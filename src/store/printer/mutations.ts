@@ -31,6 +31,7 @@ export const mutations: MutationTree<PrinterState> = {
      * several times per second and only the watchers of the changed attributes should be triggered.
      */
     setStatus(state, status: PrinterObjectsStatus): void {
+        const previousMode = state.machine_mode?.mode
         Object.entries(status).forEach(([key, value]) => {
             const current = state[key]
             if (!isPlainObject(value)) {
@@ -48,6 +49,14 @@ export const mutations: MutationTree<PrinterState> = {
                 Vue.set(current, attribute, attributeValue)
             })
         })
+
+        // Capture the reference after merging the whole update, independently of dashboard mounting.
+        const mode = state.machine_mode?.mode
+        if (mode !== previousMode) Vue.delete(state, 'modeZOrigin')
+        if ((mode === 'laser' || mode === 'cnc') && state.modeZOrigin === undefined) {
+            const z = state.motion_report?.live_position?.[2] ?? state.toolhead?.position?.[2]
+            if (Number.isFinite(z)) Vue.set(state, 'modeZOrigin', z)
+        }
     },
 
     setCurrentFile(state, file: GcodeMetadata): void {

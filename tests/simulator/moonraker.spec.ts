@@ -9,6 +9,28 @@ function setup() {
 }
 
 describe('Moonraker simulator', () => {
+    it('lists uploaded files, notifies connected clients and keeps uploads preview-only', () => {
+        const { api, notify } = setup()
+        const filename = 'laser-test #1.gcode'
+        const body = 'G0 X20 Y10\nM4 S50\nG1 X50\nM5'
+        api.upload(filename, body)
+        expect(notify).toHaveBeenCalledWith(
+            'notify_filelist_changed',
+            expect.objectContaining({ action: 'create_file' })
+        )
+        expect(api.readFile(filename)).toBe(body)
+        expect(api.request('server.files.get_directory', { path: 'gcodes' })).toMatchObject({
+            files: expect.arrayContaining([expect.objectContaining({ filename })]),
+        })
+        expect(api.request('server.files.metadata', { filename })).toMatchObject({ size: body.length })
+        expect(() => api.request('printer.print.start', { filename })).toThrow('preview-only')
+        expect(() => api.upload('laser-outline.gcode', body)).toThrow()
+        expect(() => api.upload('../test.gcode', body)).toThrow()
+        api.upload(filename, 'G1 X5')
+        expect(api.readFile(filename)).toBe('G1 X5')
+        expect(setup().api.readFile(filename)).toBeUndefined()
+    })
+
     it('reports a ready machine and limits snapshots to subscribed objects and fields', () => {
         const { api } = setup()
         expect(api.request('server.info')).toMatchObject({ klippy_connected: true, klippy_state: 'ready' })
@@ -39,8 +61,12 @@ describe('Moonraker simulator', () => {
     it('handles focus and arm timeout in laser mode', () => {
         const { api, script, status } = setup()
         script('SET_MACHINE_MODE MODE=laser')
+        expect(status.toolhead.homed_axes).toBe('xy')
+        expect(status.toolhead.position[2]).toBe(5)
         script('LASER_FOCUS Z=0.1')
         expect(status.machine_mode.laser_z_offset).toBe(0.1)
+        expect(status.motion_report.live_position[2]).toBe(5.1)
+        expect(status.gcode_move.gcode_position[2]).toBe(5.1)
         expect(() => script('LASER_FOCUS Z=5')).toThrow()
         script('ARM_LASER')
         expect(() => script('SET_MACHINE_MODE MODE=printer')).toThrow()
@@ -48,6 +74,17 @@ describe('Moonraker simulator', () => {
         expect(status.laser.armed).toBe(false)
         script('SET_MACHINE_MODE MODE=cnc')
         expect(status.machine_mode.mode).toBe('cnc')
+        expect(status.machine_mode.z_origin).toBe(5.1)
+        expect(status.machine_mode.laser_z_offset).toBe(0)
+        script('G91\nG1 Z-1.5')
+        api.tick(1)
+        expect(status.toolhead.position[2]).toBeCloseTo(3.6)
+        script('G90\nG1 Z0')
+        api.tick(1)
+        expect(status.toolhead.position[2]).toBe(5.1)
+        script('SET_MACHINE_MODE MODE=printer')
+        expect(status.toolhead.homed_axes).toBe('xyz')
+        expect(status.toolhead.position[2]).toBe(5.1)
     })
 
     it.each([...files.keys()])('executes, pauses and completes %s', (filename) => {

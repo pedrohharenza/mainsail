@@ -16,6 +16,7 @@ export const getDefaultUpload = (): FileStateUpload => ({
 
 export const getDefaultState = (): FileState => {
     return {
+        laserPreview: null,
         roots: {},
         directories: {},
         metadata: {},

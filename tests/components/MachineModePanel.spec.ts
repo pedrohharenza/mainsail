@@ -224,6 +224,7 @@ describe('MachineModePanel', () => {
         })
         vm = new Vue({ store, vuetify, i18n, render: (h) => h(OfflinePreview) }).$mount()
         expect(vm.$el.querySelector('.laser-control-panel')).toBeNull()
+        expect(vm.$el.querySelector('.live-position-panel')).toBeNull()
         button('Laser')!.click()
         await Vue.nextTick()
         const panel = vm.$el.querySelector('.laser-control-panel')!
@@ -234,9 +235,14 @@ describe('MachineModePanel', () => {
         await Vue.nextTick()
         const x = toolhead.querySelector('input')!
         expect(x.value).toBe('120.00')
+        const plot = vm.$el.querySelector('.live-position-panel')!
+        expect(plot.textContent).toContain('0.000')
+        expect(plot.textContent).toContain('120.00')
+        expect(plot.querySelector('.marker path')).not.toBeNull()
         toolhead.querySelector<HTMLButtonElement>('.text-center button:last-child')!.click()
         await Vue.nextTick()
         expect(x.disabled).toBe(true)
+        expect(plot.querySelector('.marker')).toBeNull()
         xy('X').click()
         await Vue.nextTick()
         expect(x.disabled).toBe(false)
@@ -245,13 +251,15 @@ describe('MachineModePanel', () => {
         await Vue.nextTick()
         expect(xy('-1').disabled).toBe(true)
         expect(x.value).toBe('0.00')
+        expect(plot.querySelector('.marker')).not.toBeNull()
         expect(panel.closest('[inert]')).toBeNull()
         expect(panel.querySelector('header')?.contains(button('Stop')!)).toBe(true)
         focus('+1')!.click()
         await Vue.nextTick()
         focus('-0.1')!.click()
         await Vue.nextTick()
-        expect(vm.$el.textContent).toContain('1.150 mm')
+        expect(vm.$el.textContent).toContain('0.900 mm')
+        expect(plot.textContent).toContain('+0.900')
         for (const key of ['Disarm', 'Stop']) {
             button('ArmSimulation')!.click()
             await Vue.nextTick()
@@ -260,6 +268,17 @@ describe('MachineModePanel', () => {
             await Vue.nextTick()
             expect(focus('+1')?.disabled).toBe(false)
         }
+        button('Cnc')!.click()
+        store.commit('printer/setStatus', { motion_report: { live_position: [42, 16, 4.4, 0] } })
+        await Vue.nextTick()
+        const cnc = vm.$el.querySelector('.live-position-panel')!
+        expect(cnc.textContent).toContain('42.00')
+        expect(cnc.textContent).toContain('-1.500')
+        expect(cnc.querySelector('.marker')).not.toBeNull()
+        expect(cnc.querySelector('.marker path')).toBeNull()
+        button('Laser')!.click()
+        await Vue.nextTick()
+        expect(vm.$el.querySelector('.live-position-panel')!.textContent).toContain('0.000')
         expect(send).not.toHaveBeenCalled()
     })
 

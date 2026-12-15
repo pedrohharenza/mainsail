@@ -63,9 +63,9 @@
                     <v-icon class="mr-1">{{ mdiFire }}</v-icon>
                     {{ $t('Files.Preheat') }}
                 </v-list-item>
-                <v-list-item @click="view3D(item)">
-                    <v-icon class="mr-1">{{ mdiVideo3d }}</v-icon>
-                    {{ $t('Files.View3D') }}
+                <v-list-item :disabled="laserPreview && printerIsPrinting" @click="viewFile(item)">
+                    <v-icon class="mr-1">{{ laserPreview ? mdiAxisArrow : mdiVideo3d }}</v-icon>
+                    {{ $t(laserPreview ? 'Files.View2D' : 'Files.View3D') }}
                 </v-list-item>
                 <v-list-item @click="scanMetadata(item)">
                     <v-icon class="mr-1">{{ mdiMagnify }}</v-icon>
@@ -109,6 +109,7 @@ import {
     mdiMagnify,
     mdiPlay,
     mdiPlaylistPlus,
+    mdiAxisArrow,
     mdiVideo3d,
 } from '@mdi/js'
 
@@ -133,6 +134,7 @@ export default class GcodefilesPanel extends Mixins(BaseMixin, ControlMixin, Gco
     mdiMagnify = mdiMagnify
     mdiPlay = mdiPlay
     mdiPlaylistPlus = mdiPlaylistPlus
+    mdiAxisArrow = mdiAxisArrow
     mdiVideo3d = mdiVideo3d
 
     /** Path (relative to the gcodes root) of the file of the start print and add batch to queue dialogs */
@@ -226,7 +228,16 @@ export default class GcodefilesPanel extends Mixins(BaseMixin, ControlMixin, Gco
         }
     }
 
-    view3D(item: FileStateGcodefile) {
+    get laserPreview(): boolean {
+        return this.$store.state.printer.machine_mode?.mode === 'laser'
+    }
+
+    viewFile(item: FileStateGcodefile) {
+        if (this.laserPreview) {
+            this.$store.commit('files/setLaserPreview', item.full_filename)
+            this.$store.dispatch('switchToDashboard')
+            return
+        }
         this.$router.push({ path: '/viewer', query: { filename: `gcodes/${item.full_filename}` } })
     }
 

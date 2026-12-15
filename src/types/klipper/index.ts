@@ -101,6 +101,8 @@ export type KlipperPrinterObjectMap = {
         tool_change_pending: boolean
         laser_z_mode: 'disabled' | 'relative'
         laser_z_offset: number
+        /** Machine Z at mode entry, if supplied by the simulator. */
+        z_origin?: number
     }
     laser: {
         state: string

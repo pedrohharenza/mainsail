@@ -42,9 +42,9 @@
                     <v-icon class="mr-1">{{ mdiFire }}</v-icon>
                     {{ $t('Files.Preheat') }}
                 </v-list-item>
-                <v-list-item @click="view3D">
-                    <v-icon class="mr-1">{{ mdiVideo3d }}</v-icon>
-                    {{ $t('Files.View3D') }}
+                <v-list-item :disabled="laserPreview && printerIsPrinting" @click="viewFile">
+                    <v-icon class="mr-1">{{ laserPreview ? mdiAxisArrow : mdiVideo3d }}</v-icon>
+                    {{ $t(laserPreview ? 'Files.View2D' : 'Files.View3D') }}
                 </v-list-item>
                 <v-list-item @click="downloadFile">
                     <v-icon class="mr-1">{{ mdiCloudDownload }}</v-icon>
@@ -83,6 +83,7 @@ import {
     mdiPlay,
     mdiPlaylistPlus,
     mdiFire,
+    mdiAxisArrow,
     mdiVideo3d,
     mdiCloudDownload,
     mdiFileDocumentEditOutline,
@@ -112,6 +113,7 @@ export default class StatusPanelGcodefilesEntry extends Mixins(BaseMixin, Contro
     mdiPlay = mdiPlay
     mdiPlaylistPlus = mdiPlaylistPlus
     mdiFire = mdiFire
+    mdiAxisArrow = mdiAxisArrow
     mdiVideo3d = mdiVideo3d
     mdiCloudDownload = mdiCloudDownload
     mdiFileDocumentEditOutline = mdiFileDocumentEditOutline
@@ -205,7 +207,16 @@ export default class StatusPanelGcodefilesEntry extends Mixins(BaseMixin, Contro
         }
     }
 
-    view3D() {
+    get laserPreview(): boolean {
+        return this.$store.state.printer.machine_mode?.mode === 'laser'
+    }
+
+    viewFile() {
+        if (this.laserPreview) {
+            this.$store.commit('files/setLaserPreview', this.item.full_filename)
+            this.$store.dispatch('switchToDashboard')
+            return
+        }
         this.$router.push({ path: '/viewer', query: { filename: 'gcodes/' + this.item.filename } })
     }
 

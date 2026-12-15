@@ -10,6 +10,11 @@
                 </machine-mode-panel>
                 <status-panel v-else :inert="preview || null" />
             </template>
+            <live-position-panel
+                v-if="index === (isMobile ? 0 : 1) && previewMode"
+                :key="previewMode"
+                :mode="previewMode"
+                :preview="preview" />
             <component
                 :is="extractPanelName(component.name)"
                 v-for="component in column.panels"
@@ -29,6 +34,7 @@ import ExtruderControlPanel from '@/components/panels/ExtruderControlPanel.vue'
 import DashboardMixin from '@/components/mixins/dashboard'
 import KlippyStatePanel from '@/components/panels/KlippyStatePanel.vue'
 import LedEffectsPanel from '@/components/panels/LedEffectsPanel.vue'
+import LivePositionPanel from '@/components/panels/LivePositionPanel.vue'
 import MachineSettingsPanel from '@/components/panels/MachineSettingsPanel.vue'
 import MachineModePanel from '@/components/panels/MachineModePanel.vue'
 import MacrogroupPanel from '@/components/panels/MacrogroupPanel.vue'
@@ -49,6 +55,7 @@ import WebcamPanel from '@/components/panels/WebcamPanel.vue'
         ExtruderControlPanel,
         KlippyStatePanel,
         LedEffectsPanel,
+        LivePositionPanel,
         MachineSettingsPanel,
         MachineModePanel,
         MacrogroupPanel,
@@ -66,6 +73,11 @@ import WebcamPanel from '@/components/panels/WebcamPanel.vue'
 })
 export default class PageDashboard extends Mixins(DashboardMixin) {
     @Prop({ type: Boolean, default: false }) readonly preview!: boolean
+
+    get previewMode(): 'laser' | 'cnc' | null {
+        const mode = this.$store.state.printer.machine_mode?.mode
+        return this.klipperReadyForGui && (mode === 'laser' || mode === 'cnc') ? mode : null
+    }
 
     get columns(): { width: number; panels: GuiStateLayoutoption[] }[] {
         const widths = { mobile: [12], tablet: [6, 6], desktop: [5, 7], widescreen: [3, 5, 4] }

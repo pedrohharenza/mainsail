@@ -324,6 +324,7 @@
         "Total": "Total",
         "UploadFile": "Upload File",
         "Used": "Used",
+        "View2D": "View 2D",
         "View3D": "View 3D"
     },
     "FullscreenUpload": {
@@ -505,6 +506,25 @@
         "RemoveFromQueue": "Remove from Queue",
         "Start": "Start",
         "StartPrint": "Start Job"
+    },
+    "LivePosition": {
+        "Bounds": "Part of the path is outside the work area and is hidden.",
+        "Empty": "No XY movements found.",
+        "Engraving": "Engraving",
+        "Fit": "Fit work area",
+        "Headline": "Live position",
+        "Home": "Home X and Y to show the toolhead.",
+        "Invalid": "Unsupported or invalid laser G-code on line {line}.",
+        "Large": "Preview limit exceeded (10 MB or 200,000 moves).",
+        "Open": "Preview uploaded G-code",
+        "Outside": "Toolhead outside view",
+        "ReadError": "Could not load the uploaded file.",
+        "RelativeZ": "Z (rel.)",
+        "Reported": "Commanded position",
+        "Travel": "Travel",
+        "Unavailable": "Waiting for machine coordinates.",
+        "ZoomIn": "Zoom in",
+        "ZoomOut": "Zoom out"
     },
     "Machine": {
         "ConfigFilesPanel": {

@@ -3,6 +3,7 @@ import type { ServerHistoryFileReference, ServerHistoryStateJob } from '@/store/
 import type { rolloverLogfiles } from '@/store/variables'
 
 export interface FileState {
+    laserPreview?: string | null
     /** Permissions of the registered roots, keyed by the root name */
     roots: Record<string, FilePermission>
     /** Loaded directories, keyed by their normalized path including the root, e.g. 'gcodes/subdir' */

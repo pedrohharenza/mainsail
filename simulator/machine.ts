@@ -32,6 +32,7 @@ export class Machine {
             tool_change_pending: false,
             laser_z_mode: 'relative',
             laser_z_offset: 0,
+            z_origin: initialPosition[2],
         },
         laser: {
             state: 'idle',
@@ -113,6 +114,8 @@ export class Machine {
     private queue: string[] = []
     private move?: { target: number[]; speed: number; bytes: number }
     private armTime = 0
+    private samplePower = 0
+    private printerZHomed = true
     private savedMove?: { absolute_coordinates: boolean; speed: number }
 
     get running() {
@@ -157,6 +160,7 @@ export class Machine {
         s.motion_report.live_velocity = 0
         s.motion_report.live_extruder_velocity = 0
         s.laser.state = 'idle'
+        this.samplePower = 0
         s.laser.armed = s.laser.moving = s.pause_resume.is_paused = s.virtual_sdcard.is_active = false
         s.laser.simulated_power = s.heater_bed.target = s.extruder.target = s.fan.speed = 0
         s.idle_timeout.state = 'Ready'
@@ -250,6 +254,12 @@ export class Machine {
         const s = this.status
         const { gcode_move: g, toolhead: t, machine_mode: mode } = s
         switch (command) {
+            case 'M4':
+                this.samplePower = number('S') / 1000
+                break
+            case 'M5':
+                this.samplePower = 0
+                break
             case 'SDCARD_RESET_FILE':
                 s.print_stats = {
                     ...s.print_stats,
@@ -278,11 +288,17 @@ export class Machine {
                 const target = t.position.map((p, i) => {
                     const a = axes[i]
                     if (command === 'G28') {
+                        if (i === 2 && mode.mode !== 'printer') return p
                         if (i === 3 || (args.length && value(a) === undefined)) return p
                         if (!t.homed_axes.includes(a.toLowerCase())) t.homed_axes += a.toLowerCase()
                         return 0
                     }
                     if (value(a) === undefined) return p
+                    if (i === 2 && mode.mode === 'cnc') {
+                        const z = number(a) + (g.absolute_coordinates ? mode.z_origin : p)
+                        if (Math.abs(z - mode.z_origin) > t.axis_maximum[2]) throw Error('Move out of range')
+                        return z
+                    }
                     if (i < 3 && !t.homed_axes.includes(a.toLowerCase())) throw Error('Home ' + a + ' first')
                     const pos = number(a) + (g.absolute_coordinates ? 0 : p)
                     if (i < 3 && (pos < 0 || pos > t.axis_maximum[i])) throw Error('Move out of range')
@@ -296,12 +312,19 @@ export class Machine {
             case 'M18':
             case 'M84':
                 t.homed_axes = ''
+                this.printerZHomed = false
                 break
             case 'SET_MACHINE_MODE': {
                 const next = value('MODE=')?.toLowerCase()
                 if (!next || !['printer', 'laser', 'cnc'].includes(next) || s.laser.armed)
                     throw Error('Mode unavailable')
+                if (next === mode.mode) break
+                if (mode.mode === 'printer') this.printerZHomed = t.homed_axes.includes('z')
+                t.homed_axes = t.homed_axes.replace('z', '')
+                if (next === 'printer' && this.printerZHomed) t.homed_axes += 'z'
                 mode.mode = next
+                mode.z_origin = t.position[2]
+                mode.laser_z_offset = 0
                 s.extruder.target = s.heater_bed.target = 0
                 break
             }
@@ -315,6 +338,9 @@ export class Machine {
                 const offset = Number((mode.laser_z_offset + number('Z=')).toFixed(3))
                 if (mode.mode !== 'laser' || Math.abs(offset) > 5) throw Error('Invalid focus offset')
                 mode.laser_z_offset = offset
+                const position = [...t.position]
+                position[2] = Number((mode.z_origin + offset).toFixed(3))
+                s.motion_report.live_position = g.position = g.gcode_position = t.position = position
                 break
             }
             case 'M104':
@@ -392,6 +418,6 @@ export class Machine {
         }
         this.advance()
         s.laser.moving = s.machine_mode.mode === 'laser' && !!this.move
-        s.laser.simulated_power = s.laser.moving && this.running ? 0.5 : 0
+        s.laser.simulated_power = s.laser.moving && this.running ? this.samplePower : 0
     }
 }

@@ -49,6 +49,11 @@ export default class OfflinePreview extends Vue {
     }
 
     adjustFocus(distance: number) {
+        const toolhead = this.$store.state.printer.toolhead
+        if (!toolhead || this.mode !== 'laser') return
+        const position = [...toolhead.position]
+        position[2] = Number((position[2] + distance).toFixed(3))
+        this.setPosition(position, toolhead.homed_axes)
         const offset = this.$store.state.printer.machine_mode?.laser_z_offset ?? 0
         this.$store.commit('printer/setStatus', {
             machine_mode: { laser_z_offset: Number((offset + distance).toFixed(3)) },
@@ -60,9 +65,14 @@ export default class OfflinePreview extends Vue {
     }
 
     selectMode(mode: string) {
+        if (mode === this.mode) return
         this.setArmed(false)
         this.mode = mode
-        this.$store.commit('printer/setStatus', { machine_mode: { mode } })
+        const xy = this.$store.state.printer.toolhead?.homed_axes.replace('z', '') ?? ''
+        this.$store.commit('printer/setStatus', {
+            machine_mode: { mode, laser_z_offset: 0 },
+            toolhead: { homed_axes: mode === 'printer' ? xy + 'z' : xy },
+        })
     }
 
     created() {
@@ -83,7 +93,7 @@ export default class OfflinePreview extends Vue {
                 pending_mode: null,
                 tool_change_pending: false,
                 laser_z_mode: 'relative',
-                laser_z_offset: 0.25,
+                laser_z_offset: 0,
             },
             laser: {
                 state: 'idle',
@@ -97,7 +107,7 @@ export default class OfflinePreview extends Vue {
             print_stats: { state: 'standby', filename: '', print_duration: 0, total_duration: 0, filament_used: 0 },
             idle_timeout: { state: 'Ready' },
             toolhead: {
-                homed_axes: 'xyz',
+                homed_axes: this.mode === 'printer' ? 'xyz' : 'xy',
                 position: [110, 110, 5, 0],
                 axis_minimum: [0, 0, 0, 0],
                 axis_maximum: [220, 220, 250, 0],
