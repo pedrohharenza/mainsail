@@ -1,6 +1,6 @@
 <template>
     <v-app :style="toolbarStyles">
-        <v-app-bar app color="primary" dark dense>
+        <v-app-bar app color="secondary" dark dense>
             <v-toolbar-title>{{ $t('MachineMode.Preview') }}</v-toolbar-title>
             <v-spacer />
             <v-btn text href="./">{{ $t('MachineMode.Exit') }}</v-btn>

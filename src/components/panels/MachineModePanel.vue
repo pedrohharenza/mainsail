@@ -9,7 +9,8 @@
                     :aria-label="label(item.id)"
                     :aria-pressed="item.id === machine.mode"
                     :disabled="item.id !== machine.mode && !preview && (item.id === 'cnc' || !canChange || sending)"
-                    :color="item.id === machine.mode ? 'primary' : undefined"
+                    :color="item.id === machine.mode ? 'secondary' : undefined"
+                    :class="{ 'white--text': item.id === machine.mode }"
                     :text="item.id !== machine.mode"
                     depressed
                     @click="selectMode(item.id)">
@@ -73,7 +74,7 @@
                         <v-btn
                             block
                             small
-                            color="primary"
+                            color="secondary"
                             :disabled="!laserReady"
                             @click="sendLaserCommand(armCommand)">
                             {{ $t('MachineMode.ArmSimulation') }}

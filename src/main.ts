@@ -2,7 +2,7 @@ import 'regenerator-runtime' // async polyfill used by the gcodeviewer
 import 'resize-observer-polyfill' // polyfill needed by the responsive class detection
 import Vue from 'vue'
 import App from '@/App.vue'
-import vuetify from '@/plugins/vuetify'
+import vuetify, { applyMachineModeColor } from '@/plugins/vuetify'
 import i18n, { setAndLoadLocale } from '@/plugins/i18n'
 import store from '@/store'
 import router from '@/plugins/router'
@@ -33,6 +33,8 @@ import { DatasetComponent, GridComponent, LegendComponent, TooltipComponent } fr
 import { defaultMode } from './store/variables'
 
 Vue.config.productionTip = false
+
+store.watch((state) => state.printer.machine_mode?.mode, applyMachineModeColor, { immediate: true })
 
 Vue.directive('observe-visibility', ObserveVisibility)
 
