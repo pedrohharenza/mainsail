@@ -86,6 +86,23 @@ describe('MachineModePanel', () => {
         )!
     }
 
+    it('permits explicit simulation rearm while keeping physical controls locked', async () => {
+        const { machine, stats, laser, send } = mount()
+        machine.mode = 'laser'
+        stats.state = 'paused'
+        Vue.set(laser, 'file_state', 'paused')
+        Vue.set(vm.$store.state.printer, 'pause_resume', { is_paused: true })
+        await Vue.nextTick()
+        expect(xy('XY').disabled).toBe(true)
+        expect(focus('+1')?.disabled).toBe(true)
+        expect(button('ArmSimulation')?.disabled).toBe(false)
+        button('ArmSimulation')!.click()
+        expect(send).toHaveBeenCalledWith('ARM_LASER')
+        laser.simulation = false
+        await Vue.nextTick()
+        expect(button('ArmSimulation')?.disabled).toBe(true)
+    })
+
     it('has only X and Y inputs and submits a bounded absolute move for one axis', async () => {
         const { machine, send } = mount()
         machine.mode = 'laser'
@@ -238,7 +255,10 @@ describe('MachineModePanel', () => {
         const plot = vm.$el.querySelector('.live-position-panel')!
         expect(plot.textContent).toContain('0.000')
         expect(plot.textContent).toContain('120.00')
-        expect(plot.querySelector('.marker path')).not.toBeNull()
+        const cross = plot.querySelector('.marker path')!
+        expect(cross.getAttribute('d')).toBe('M-16 0H16 M0 -16V16')
+        expect(cross.getAttribute('stroke')).toBe('#ffeb3b')
+        expect(plot.querySelector('.marker circle')).toBeNull()
         toolhead.querySelector<HTMLButtonElement>('.text-center button:last-child')!.click()
         await Vue.nextTick()
         expect(x.disabled).toBe(true)
