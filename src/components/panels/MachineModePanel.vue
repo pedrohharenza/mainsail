@@ -83,7 +83,7 @@
                             block
                             small
                             color="secondary"
-                            :disabled="!laserReady"
+                            :disabled="!canArmSimulation"
                             @click="sendLaserCommand(armCommand)">
                             {{ $t('MachineMode.ArmSimulation') }}
                         </v-btn>
@@ -188,6 +188,28 @@ export default class MachineModePanel extends BaseMixin {
         return 'LASER_DISARM' in this.commands ? 'LASER_DISARM' : null
     }
 
+    get canArmSimulation(): boolean {
+        if (this.laserReady) return true
+        const printer = this.$store.state.printer
+        const laser = this.laser
+        return !!(
+            this.klipperReadyForGui &&
+            !this.sending &&
+            !this.request &&
+            this.machine?.mode === 'laser' &&
+            this.machine.tool_change_pending === false &&
+            laser?.simulation &&
+            laser.file_state === 'paused' &&
+            laser.state === 'idle' &&
+            !laser.armed &&
+            !laser.fault &&
+            !laser.moving &&
+            printer.print_stats?.state === 'paused' &&
+            printer.pause_resume?.is_paused &&
+            !printer.virtual_sdcard?.is_active
+        )
+    }
+
     get laserReady(): boolean {
         return (
             this.canChange &&
@@ -217,7 +239,7 @@ export default class MachineModePanel extends BaseMixin {
     }
 
     async sendLaserCommand(command: string) {
-        if (!this.laserReady) return
+        if (command === this.armCommand ? !this.canArmSimulation : !this.laserReady) return
         const focus = this.focusSteps.find((step) => step.inRange && step.command === command)
         if (command !== this.armCommand && !focus) return
         if (this.preview) {

@@ -45,6 +45,12 @@
                     <span class="legend travel" />
                     {{ $t('LivePosition.Travel') }}
                 </span>
+                <span v-if="simulatedMove" class="ml-3">
+                    <svg class="simulation-cross" width="14" height="14" viewBox="-16 -16 32 32" aria-hidden="true">
+                        <path :d="crossPath" stroke="currentColor" stroke-width="5" />
+                    </svg>
+                    {{ $t('MachineMode.Simulator') }}
+                </span>
             </div>
             <div v-if="outside" class="text-center warning--text">{{ $t('LivePosition.Bounds') }}</div>
         </div>
@@ -102,24 +108,45 @@
                             stroke-width="2"
                             vector-effect="non-scaling-stroke" />
                     </g>
+                    <g v-if="simulatedMove" :transform="pathTransform" pointer-events="none">
+                        <g
+                            :key="simulatedMove.count + '-' + simulatedMove.seconds"
+                            class="simulation-marker"
+                            :style="{
+                                '--start': 'translate(' + simulatedMove.x + 'px,' + simulatedMove.y + 'px)',
+                                transform: 'translate(' + simulatedMove.toX + 'px,' + simulatedMove.toY + 'px)',
+                                animationDuration: simulatedMove.seconds + 's',
+                            }">
+                            <path
+                                :d="crossPath"
+                                :transform="'scale(' + 1.25 / view.pixels + ')'"
+                                stroke="currentColor"
+                                stroke-width="2" />
+                        </g>
+                    </g>
                 </svg>
                 <g
                     v-if="marker"
+                    :key="zoom"
                     class="secondary--text marker"
+                    :class="{ tracking: live && !drag }"
                     :style="{ transform: 'translate(' + marker.x + 'px,' + marker.y + 'px)' }">
-                    <circle
-                        r="10"
-                        fill="none"
-                        :stroke="$vuetify.theme.dark ? 'white' : 'black'"
-                        stroke-opacity=".6"
-                        stroke-width="4" />
-                    <circle r="10" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.5" />
-                    <path
-                        v-if="mode === 'laser'"
-                        d="M-16 0H-4 M4 0H16 M0 -16V-4 M0 4V16"
-                        stroke="currentColor"
-                        stroke-width="2" />
-                    <circle :r="mode === 'laser' ? 2 : 4" fill="currentColor" />
+                    <path v-if="mode === 'laser'" :d="crossPath" stroke="#ffeb3b" stroke-width="2" />
+                    <template v-else>
+                        <circle
+                            r="10"
+                            fill="none"
+                            :stroke="$vuetify.theme.dark ? 'white' : 'black'"
+                            stroke-opacity=".6"
+                            stroke-width="4" />
+                        <circle
+                            r="10"
+                            fill="currentColor"
+                            fill-opacity=".16"
+                            stroke="currentColor"
+                            stroke-width="2.5" />
+                        <circle r="4" fill="currentColor" />
+                    </template>
                 </g>
             </svg>
             <div class="d-flex flex-wrap justify-space-around text-caption mt-1">
@@ -142,7 +169,7 @@ import axios from 'axios'
 import { escapePath } from '@/plugins/helpers'
 import type { FileStateGcodefile } from '@/store/files/types'
 import { mdiFolderOpenOutline } from '@mdi/js'
-import type { LaserPath, PreviewResult } from './laserPath'
+import { simulatedSegment, type LaserPath, type PreviewResult } from './laserPath'
 import { mdiAxisArrow, mdiFitToScreenOutline, mdiMagnifyMinusOutline, mdiMagnifyPlusOutline } from '@mdi/js'
 import BaseMixin from '@/components/mixins/base'
 import Panel from '@/components/ui/Panel.vue'
@@ -183,6 +210,11 @@ export default class LivePositionPanel extends BaseMixin {
         return this.laserFilesEnabled && this.printerIsPrinting
             ? (this.$store.state.printer.print_stats?.filename ?? '')
             : ''
+    }
+
+    get simulatedMove() {
+        if (!this.jobFile || !this.path) return null
+        return simulatedSegment(this.path, this.$store.state.printer.laser)
     }
 
     get filename(): string {
@@ -263,6 +295,7 @@ export default class LivePositionPanel extends BaseMixin {
         }
     }
 
+    readonly crossPath = 'M-16 0H16 M0 -16V16'
     readonly axes = ['X', 'Y', 'Z']
     readonly buttons = [
         { name: 'ZoomOut', icon: mdiMagnifyMinusOutline, factor: 0.5, limit: 1 },
@@ -414,9 +447,27 @@ text {
     opacity: 0.8;
     font-size: 12px;
 }
+.simulation-cross,
+.simulation-marker {
+    color: #00bcd4;
+}
+.simulation-cross {
+    vertical-align: middle;
+    margin-right: 4px;
+}
+@keyframes follow-segment {
+    from {
+        transform: var(--start);
+    }
+}
 @media (prefers-reduced-motion: no-preference) {
-    .marker {
-        transition: transform 100ms linear;
+    .simulation-marker {
+        animation-name: follow-segment;
+        animation-timing-function: linear;
+    }
+    /* Match the 250 ms Klipper subscription interval between live samples. */
+    .marker.tracking {
+        transition: transform 250ms linear;
     }
 }
 </style>

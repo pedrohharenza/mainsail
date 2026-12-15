@@ -1,3 +1,5 @@
+import type { KlipperPrinterObjectMap } from '@/types/klipper'
+
 // Keep the preview dialect aligned with klippy/extras/laser_gcode.py.
 // Only numeric coordinates are emitted. File contents are never sent to the printer.
 const parameters: Record<string, string> = {
@@ -21,6 +23,7 @@ const parameters: Record<string, string> = {
 export type LaserPath = {
     travel: string
     engraving: string
+    segments: Float64Array
     minX: number
     minY: number
     maxX: number
@@ -32,6 +35,8 @@ export function parseLaserPath(text: string): PreviewResult {
     const word = /([A-Z])\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*/y
     const travel: string[] = []
     const engraving: string[] = []
+    // Preserve execution order across travel and engraving, including G92 resets.
+    const segments: number[] = []
     let absolute = true
     let enabled = false
     let ended = false
@@ -104,6 +109,7 @@ export function parseLaserPath(text: string): PreviewResult {
                 if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) return invalid
                 if (travel.length + engraving.length >= 200000) return { error: 'Large' }
                 const path = command === 'G1' && enabled && power > 0 ? engraving : travel
+                segments.push(x, y, nextX, nextY)
                 path.push('M' + x + ' ' + y + 'L' + nextX + ' ' + nextY)
                 minX = Math.min(minX, x, nextX)
                 minY = Math.min(minY, y, nextY)
@@ -115,5 +121,39 @@ export function parseLaserPath(text: string): PreviewResult {
         }
     }
     if (!travel.length && !engraving.length) return { error: 'Empty' }
-    return { travel: travel.join(''), engraving: engraving.join(''), minX, minY, maxX, maxY }
+    return {
+        travel: travel.join(''),
+        engraving: engraving.join(''),
+        segments: new Float64Array(segments),
+        minX,
+        minY,
+        maxX,
+        maxY,
+    }
+}
+
+export function simulatedSegment(path: LaserPath, laser?: KlipperPrinterObjectMap['laser']) {
+    if (!laser?.simulation || laser.fault) return null
+    const paused = laser.file_state === 'paused'
+    if (!paused && (laser.file_state !== 'running' || laser.source !== 'file' || laser.state !== 'active')) return null
+    const count = laser.move_count ?? 0
+    const end = count * 4
+    if (!Number.isInteger(count) || count < 1 || end > path.segments.length) return null
+    const [x, y, toX, toY] = path.segments.subarray(end - 4, end)
+    // Ignore stale paths while a newly selected file is loading.
+    if (laser.preview_position?.[0] !== toX || laser.preview_position?.[1] !== toY) return null
+    const duration = laser.last_move?.duration ?? 0
+    const remaining = laser.preview_resume_remaining ?? (paused ? 0 : duration)
+    if (!Number.isFinite(remaining) || remaining < 0 || remaining > duration) return null
+    const fraction = duration > 0 ? remaining / duration : 0
+    const startX = toX + (x - toX) * fraction
+    const startY = toY + (y - toY) * fraction
+    return {
+        count,
+        x: startX,
+        y: startY,
+        toX: paused ? startX : toX,
+        toY: paused ? startY : toY,
+        seconds: !paused && laser.moving ? remaining : 0,
+    }
 }

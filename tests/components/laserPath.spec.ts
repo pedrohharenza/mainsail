@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseLaserPath } from '@/components/panels/laserPath'
+import { parseLaserPath, simulatedSegment } from '@/components/panels/laserPath'
 
 describe('local laser preview', () => {
     it('separates powered lines from rapid travel, zero power and stopped motion', () => {
@@ -9,6 +9,9 @@ describe('local laser preview', () => {
         expect(path).toEqual({
             travel: 'M0 0L10 20M30 20L30 40M30 40L20 40M20 50L20 60',
             engraving: 'M10 20L30 20M20 40L20 50',
+            segments: new Float64Array([
+                0, 0, 10, 20, 10, 20, 30, 20, 30, 20, 30, 40, 30, 40, 20, 40, 20, 40, 20, 50, 20, 50, 20, 60,
+            ]),
             minX: 0,
             minY: 0,
             maxX: 30,
@@ -31,5 +34,62 @@ describe('local laser preview', () => {
     it('rejects commands after the program ends and handles empty files', () => {
         expect(parseLaserPath('G1 X1\nM2\nG0 X10')).toEqual({ error: 'Invalid', line: 3 })
         expect(parseLaserPath('G21\nM5\n; empty')).toEqual({ error: 'Empty' })
+    })
+})
+
+describe('laser file simulation marker', () => {
+    const path = parseLaserPath(
+        'G0 X10 Y10\nM4 S500\nG1 X30 Y10 F120\nG1 X30 Y30\nG1 X10 Y30\nG1 X10 Y10\nM5\nG0 X0 Y0'
+    )
+    if ('error' in path) throw Error(path.error)
+    const status = {
+        state: 'active',
+        simulation: true,
+        armed: true,
+        moving: true,
+        fault: null,
+        pwm_duty: 0,
+        simulated_power: 0.5,
+        source: 'file',
+        file_state: 'running',
+        move_count: 2,
+        preview_position: [30, 10],
+        last_move: { duration: 10.001 },
+    }
+    it('tracks the current segment independently of physical coordinates', () => {
+        expect(simulatedSegment(path, status)).toEqual({ count: 2, x: 10, y: 10, toX: 30, toY: 10, seconds: 10.001 })
+        expect(simulatedSegment(path, { ...status, move_count: 6, preview_position: [0, 0] })).toMatchObject({
+            x: 10,
+            y: 10,
+            toX: 0,
+            toY: 0,
+        })
+    })
+    it('holds and continues a partially simulated move', () => {
+        const move = { ...status, last_move: { duration: 10 }, preview_resume_remaining: 6 }
+        expect(simulatedSegment(path, { ...move, file_state: 'paused', source: null, state: 'idle' })).toMatchObject({
+            toX: 18,
+            toY: 10,
+            seconds: 0,
+        })
+        expect(simulatedSegment(path, move)).toMatchObject({ x: 18, y: 10, toX: 30, toY: 10, seconds: 6 })
+    })
+    it('holds the completed endpoint while paused on older hosts', () => {
+        expect(simulatedSegment(path, { ...status, file_state: 'paused', source: null, state: 'idle' })).toMatchObject({
+            seconds: 0,
+            toX: 30,
+            toY: 10,
+        })
+    })
+    it.each([
+        { simulation: false },
+        { source: 'console' },
+        { file_state: 'complete' },
+        { file_state: 'cancelled' },
+        { move_count: 7 },
+        { preview_position: [0, 0] },
+        { fault: 'test' },
+    ])('ignores inactive or mismatched status %o', (change) => {
+        expect(simulatedSegment(path, { ...status, ...change })).toBeNull()
     })
 })

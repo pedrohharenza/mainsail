@@ -257,7 +257,7 @@ export default class StatusPanel extends Mixins(BaseMixin) {
                 icon: mdiPlay,
                 key: 'statusPrintResume',
                 loading: this.loadings.includes('statusPrintResume'),
-                status: () => ['paused'].includes(this.printer_state),
+                status: () => this.printer_state === 'paused' && this.resumeAvailable,
                 click: this.btnResumeJob,
             },
             {
@@ -422,8 +422,22 @@ export default class StatusPanel extends Mixins(BaseMixin) {
         this.boolShowObjects = newVal
     }
 
+    get previewJob() {
+        const printer = this.$store.state.printer
+        return printer.machine_mode?.mode === 'laser' && printer.laser?.simulation ? printer.laser : undefined
+    }
+
+    get resumeAvailable(): boolean {
+        const laser = this.previewJob
+        return laser?.file_state !== 'paused' || (laser.state === 'armed' && laser.armed && !laser.fault)
+    }
+
     async btnPauseJob() {
         try {
+            if (this.previewJob?.file_state === 'running' && this.$store.state.printer.gcode?.commands?.PAUSE_BASE) {
+                await this.$store.dispatch('printer/sendGcode', 'PAUSE_BASE')
+                return
+            }
             await this.$socket.request('printer.print.pause', undefined, { loading: 'statusPrintPause' })
         } catch (e) {
             window.console.error('[StatusPanel] Failed to pause the print', e)
@@ -432,6 +446,11 @@ export default class StatusPanel extends Mixins(BaseMixin) {
 
     async btnResumeJob() {
         try {
+            if (!this.resumeAvailable) return
+            if (this.previewJob?.file_state === 'paused' && this.$store.state.printer.gcode?.commands?.RESUME_BASE) {
+                await this.$store.dispatch('printer/sendGcode', 'RESUME_BASE')
+                return
+            }
             await this.$socket.request('printer.print.resume', undefined, { loading: 'statusPrintResume' })
         } catch (e) {
             window.console.error('[StatusPanel] Failed to resume the print', e)

@@ -112,6 +112,12 @@ export type KlipperPrinterObjectMap = {
         fault: string | null
         pwm_duty: number
         simulated_power: number
+        file_state?: string
+        source?: string | null
+        move_count?: number
+        preview_position?: number[]
+        preview_resume_remaining?: number | null
+        last_move?: { duration: number } | null
     }
     system_stats: SystemStatsStatus
     toolhead: ToolheadStatus
