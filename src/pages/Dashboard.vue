@@ -1,5 +1,6 @@
 <template>
     <div>
+        <machine-mode-panel v-if="!hideModePanel && klipperReadyForGui && $store.state.printer.machine_mode" />
         <v-row v-if="isMobile">
             <v-col>
                 <status-panel />
@@ -81,13 +82,14 @@
 
 <script lang="ts">
 import Component from 'vue-class-component'
-import { Mixins } from 'vue-property-decorator'
+import { Mixins, Prop } from 'vue-property-decorator'
 import AfcPanel from '@/components/panels/AfcPanel.vue'
 import ExtruderControlPanel from '@/components/panels/ExtruderControlPanel.vue'
 import DashboardMixin from '@/components/mixins/dashboard'
 import KlippyStatePanel from '@/components/panels/KlippyStatePanel.vue'
 import LedEffectsPanel from '@/components/panels/LedEffectsPanel.vue'
 import MachineSettingsPanel from '@/components/panels/MachineSettingsPanel.vue'
+import MachineModePanel from '@/components/panels/MachineModePanel.vue'
 import MacrogroupPanel from '@/components/panels/MacrogroupPanel.vue'
 import MacrosPanel from '@/components/panels/MacrosPanel.vue'
 import MiniconsolePanel from '@/components/panels/MiniconsolePanel.vue'
@@ -107,6 +109,7 @@ import WebcamPanel from '@/components/panels/WebcamPanel.vue'
         KlippyStatePanel,
         LedEffectsPanel,
         MachineSettingsPanel,
+        MachineModePanel,
         MacrogroupPanel,
         MacrosPanel,
         MiniconsolePanel,
@@ -121,6 +124,8 @@ import WebcamPanel from '@/components/panels/WebcamPanel.vue'
     },
 })
 export default class PageDashboard extends Mixins(DashboardMixin) {
+    @Prop({ type: Boolean, default: false }) readonly hideModePanel!: boolean
+
     get mobileLayout() {
         return this.$store.getters['gui/getPanels']('mobile', 0, true)
     }

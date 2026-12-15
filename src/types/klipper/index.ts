@@ -95,6 +95,22 @@ export type KlipperPrinterObjectMap = {
     gcode: GcodeStatus
     gcode_move: GcodeMoveStatus
     idle_timeout: IdleTimeoutStatus
+    machine_mode: {
+        mode: string
+        pending_mode: string | null
+        tool_change_pending: boolean
+        laser_z_mode: 'disabled' | 'relative'
+        laser_z_offset: number
+    }
+    laser: {
+        state: string
+        simulation: boolean
+        armed: boolean
+        moving: boolean
+        fault: string | null
+        pwm_duty: number
+        simulated_power: number
+    }
     system_stats: SystemStatsStatus
     toolhead: ToolheadStatus
     webhooks: WebhooksStatus

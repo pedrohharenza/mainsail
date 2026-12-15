@@ -1,0 +1,90 @@
+<template>
+    <v-app>
+        <v-app-bar app color="primary" dark dense>
+            <v-toolbar-title>{{ $t('MachineMode.Preview') }}</v-toolbar-title>
+            <v-spacer />
+            <v-btn text href="./">{{ $t('MachineMode.Exit') }}</v-btn>
+        </v-app-bar>
+        <v-main>
+            <v-container fluid>
+                <p class="text-body-2">{{ $t('MachineMode.PreviewInfo') }}</p>
+                <machine-mode-panel preview @preview-mode="selectMode" />
+                <v-alert v-if="mode === 'cnc'" type="info">{{ $t('MachineMode.PreviewCnc') }}</v-alert>
+                <div inert>
+                    <page-dashboard hide-mode-panel />
+                </div>
+            </v-container>
+        </v-main>
+    </v-app>
+</template>
+
+<script lang="ts">
+import { Component, Vue } from 'vue-property-decorator'
+import MachineModePanel from '@/components/panels/MachineModePanel.vue'
+import PageDashboard from '@/pages/Dashboard.vue'
+import { checkKlipperConfigModules } from '@/store/variables'
+
+@Component({ components: { MachineModePanel, PageDashboard } })
+export default class OfflinePreview extends Vue {
+    mode = 'printer'
+
+    selectMode(mode: string) {
+        this.mode = mode
+        this.$store.commit('printer/setStatus', { machine_mode: { mode } })
+    }
+
+    created() {
+        this.$store.commit('socket/setConnected')
+        this.$store.commit('server/setData', { klippy_connected: true, klippy_state: 'ready' })
+        const settings = {
+            ...Object.fromEntries(checkKlipperConfigModules.map((name) => [name, {}])),
+            display_status: {},
+            printer: { kinematics: 'cartesian', max_velocity: 300, max_accel: 3000 },
+            extruder: { nozzle_diameter: 0.4, filament_diameter: 1.75, min_extrude_temp: 170, max_temp: 260 },
+            heater_bed: { max_temp: 110 },
+        }
+        this.$store.commit('printer/setStatus', {
+            configfile: { settings, config: settings },
+            machine_mode: {
+                mode: this.mode,
+                pending_mode: null,
+                tool_change_pending: false,
+                laser_z_mode: 'relative',
+                laser_z_offset: 0.25,
+            },
+            laser: {
+                state: 'idle',
+                simulation: true,
+                armed: false,
+                moving: false,
+                fault: null,
+                simulated_power: 0,
+                pwm_duty: 0,
+            },
+            print_stats: { state: 'standby', filename: '', print_duration: 0, total_duration: 0, filament_used: 0 },
+            idle_timeout: { state: 'Ready' },
+            toolhead: {
+                homed_axes: 'xyz',
+                position: [110, 110, 5, 0],
+                axis_minimum: [0, 0, 0, 0],
+                axis_maximum: [220, 220, 250, 0],
+                extruder: 'extruder',
+                max_velocity: 300,
+                max_accel: 3000,
+                square_corner_velocity: 5,
+                minimum_cruise_ratio: 0.5,
+            },
+            gcode_move: {
+                gcode_position: [110, 110, 5, 0],
+                homing_origin: [0, 0, 0, 0],
+                speed_factor: 1,
+                extrude_factor: 1,
+            },
+            heaters: { available_heaters: ['extruder', 'heater_bed'], available_sensors: ['extruder', 'heater_bed'] },
+            extruder: { temperature: 24.5, target: 0, power: 0, can_extrude: false },
+            heater_bed: { temperature: 23.8, target: 0, power: 0 },
+            fan: { speed: 0 },
+        })
+    }
+}
+</script>

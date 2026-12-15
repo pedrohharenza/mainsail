@@ -601,6 +601,29 @@
             "WebClientUpdateQuestion": "In some cases updating the web client could have changes that may cause incompatibility. See the release notes for more information."
         }
     },
+    "MachineMode": {
+        "Active": "Active mode",
+        "Cancel": "Cancel tool change",
+        "CancelWarning": "Only cancel if the original tool is still connected. Outputs will stay off. Home again before moving.",
+        "ChangeWarning": "Klipper will turn off heaters and the part fan, release the motors and save {mode} for the next startup. Secure any loads before continuing.",
+        "Cnc": "CNC drilling",
+        "Confirm": "Confirm",
+        "Dismiss": "Go back",
+        "Exit": "Exit preview",
+        "Focus": "Focus offset",
+        "Idle": "Finish the job and wait for the machine to stop before changing modes.",
+        "Laser": "Laser engraver",
+        "Missing": "Laser status unavailable",
+        "Output": "PWM duty",
+        "Pending": "Next startup will use {mode}. Wait for cooldown, then power off before changing toolhead wiring. Power on and home again.",
+        "Preview": "Offline preview",
+        "PreviewCnc": "CNC drilling is a placeholder. This firmware does not report spindle or drilling data.",
+        "PreviewInfo": "Sample data only. Select a mode to preview its dashboard. Machine controls are disabled.",
+        "Printer": "Standard printer",
+        "Simulation": "Simulated power",
+        "Stop": "Stop laser",
+        "Unavailable": "Unavailable in Klipper"
+    },
     "ManualProbe": {
         "Abort": "abort",
         "Accept": "accept",

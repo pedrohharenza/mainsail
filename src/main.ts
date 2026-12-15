@@ -78,17 +78,22 @@ const initLoad = async () => {
         window.console.error(e)
     }
 
+    if (import.meta.env.DEV && new URLSearchParams(location.search).has('preview')) {
+        return (await import('@/pages/OfflinePreview.vue')).default
+    }
+
     const url = store.getters['socket/getWebsocketUrl']
     Vue.use(WebSocketPlugin, { url, store })
     if (store?.state?.instancesDB === 'moonraker') Vue.$socket.connect()
+    return App
 }
 
-initLoad().then(() =>
+initLoad().then((Root) =>
     new Vue({
         vuetify,
         router,
         store,
         i18n,
-        render: (h) => h(App),
+        render: (h) => h(Root),
     }).$mount('#app')
 )

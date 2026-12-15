@@ -251,6 +251,7 @@
                             <v-btn text color="primary" @click="createPrinter">
                                 {{ $t('SelectPrinterDialog.AddPrinter') }}
                             </v-btn>
+                            <v-btn v-if="development" text href="?preview">{{ $t('MachineMode.Preview') }}</v-btn>
                         </v-col>
                     </v-row>
                 </template>
@@ -287,6 +288,8 @@ import {
     components: { Panel },
 })
 export default class TheSelectPrinterDialog extends Mixins(BaseMixin) {
+    readonly development = import.meta.env.DEV
+
     addPrinterValid = false
     dialogAddPrinter = {
         bool: false,

@@ -144,6 +144,16 @@ export const getters: GetterTree<GuiState, RootState> = {
 
             if (onlyVisible) {
                 panels = panels.filter((element) => element.visible)
+                // Leave the user's saved printer layout available in the layout editor.
+                const machine = rootState.printer?.machine_mode
+                if (machine?.tool_change_pending || (machine && machine.mode !== 'printer')) {
+                    const allowed = ['webcam', 'miniconsole']
+                    if (!machine.tool_change_pending) allowed.push('macros')
+                    panels = panels.filter(
+                        ({ name }) =>
+                            allowed.includes(name) || (!machine.tool_change_pending && name.startsWith('macrogroup_'))
+                    )
+                }
             }
 
             if (rootState.gui?.macros?.mode === 'simple')
