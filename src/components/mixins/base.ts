@@ -3,10 +3,15 @@ import Component from 'vue-class-component'
 import { DateTimeFormatOptions } from 'vue-i18n'
 import type { PowerDevice } from '@/types/moonraker/DevicesRPC'
 import { GuiViewport } from '@/store/gui/types'
-import { klipperRepos } from '@/store/variables'
+import { klipperRepos, modeColors } from '@/store/variables'
 
 @Component
 export default class BaseMixin extends Vue {
+    get modeAccent(): 'primary' | 'secondary' {
+        const mode = this.$store.state.printer?.machine_mode?.mode
+        return modeColors.has(mode ?? '') ? 'secondary' : 'primary'
+    }
+
     get apiUrl(): boolean {
         return this.$store.getters['socket/getUrl']
     }

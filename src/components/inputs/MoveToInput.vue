@@ -2,6 +2,7 @@
     <form @submit.prevent="submit">
         <v-text-field
             v-model="position"
+            :color="modeAccent"
             :label="`[ ${label} ]`"
             :suffix="suffix"
             :disabled="disabled"

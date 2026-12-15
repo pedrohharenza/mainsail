@@ -5,7 +5,7 @@
                 <v-btn
                     text
                     tile
-                    color="primary"
+                    :color="modeAccent"
                     v-bind="attrs"
                     :disabled="['printing', 'paused'].includes(printer_state)"
                     class="pa-1"
@@ -27,8 +27,8 @@
             <v-list dense class="py-0">
                 <v-list-item link @click="btnCoolDown">
                     <div class="d-flex align-center _preset-title">
-                        <v-icon small color="primary" class="mr-1">{{ mdiSnowflake }}</v-icon>
-                        <span class="primary--text">{{ $t('Panels.TemperaturePanel.Cooldown') }}</span>
+                        <v-icon small :color="modeAccent" class="mr-1">{{ mdiSnowflake }}</v-icon>
+                        <span :class="modeAccent + '--text'">{{ $t('Panels.TemperaturePanel.Cooldown') }}</span>
                     </div>
                 </v-list-item>
             </v-list>
@@ -38,7 +38,7 @@
             :icon="$vuetify.breakpoint.smAndDown"
             :text="$vuetify.breakpoint.mdAndUp"
             tile
-            color="primary"
+            :color="modeAccent"
             @click="btnCoolDown">
             <v-icon small>{{ mdiSnowflake }}</v-icon>
             <span class="d-none ml-1 d-md-inline">{{ $t('Panels.TemperaturePanel.Cooldown') }}</span>
@@ -49,7 +49,7 @@
             :title="$t('CoolDownDialog.CoolDown')"
             :text="$t('CoolDownDialog.AreYouSure')"
             :action-button-text="$t('Buttons.Yes')"
-            :action-button-color="'primary'"
+            :action-button-color="modeAccent"
             :cancel-button-text="$t('Buttons.No')"
             @action="cooldown" />
     </div>

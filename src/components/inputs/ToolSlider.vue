@@ -21,6 +21,7 @@
                     <v-text-field
                         v-if="hasInputField"
                         v-model="numInput"
+                        :color="modeAccent"
                         :error="errors().length > 0"
                         :suffix="unit"
                         type="number"
@@ -155,7 +156,7 @@ export default class ToolSlider extends Mixins(BaseMixin) {
     }
 
     get colorBar(): string {
-        return this.max < this.value ? 'warning' : 'primary'
+        return this.max < this.value ? 'warning' : this.modeAccent
     }
 
     @Debounce(250)

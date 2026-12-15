@@ -1,4 +1,5 @@
 import Vue from 'vue'
+import { modeColors } from '@/store/variables'
 import Vuetify from 'vuetify'
 import { Touch, Ripple } from 'vuetify/lib/directives'
 
@@ -21,11 +22,6 @@ const vuetify = new Vuetify({
 
 const { dark, light } = vuetify.framework.theme.themes
 const defaultSecondary = { dark: dark.secondary, light: light.secondary }
-const modeColors = new Map([
-    ['printer', '#1565C0'],
-    ['laser', '#C62828'],
-    ['cnc', '#2E7D32'],
-])
 
 export function applyMachineModeColor(mode?: string): void {
     const color = modeColors.get(mode ?? '')

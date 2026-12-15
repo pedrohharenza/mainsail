@@ -21,7 +21,7 @@
                             v-bind="attrs"
                             v-on="on" />
                         <div slot="preloader">
-                            <v-progress-circular indeterminate color="primary" />
+                            <v-progress-circular indeterminate :color="modeAccent" />
                         </div>
                         <div slot="error">
                             <v-icon>{{ mdiFile }}</v-icon>

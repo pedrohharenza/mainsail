@@ -1,7 +1,10 @@
 <template>
     <v-list-item class="px-0" :two-line="twoLine">
         <v-list-item-content class="px-0">
-            <v-list-item-title class="primary--text font-weight-bold cursor-pointer" @click="onCommand">
+            <v-list-item-title
+                class="font-weight-bold cursor-pointer"
+                :class="modeAccent + '--text'"
+                @click="onCommand">
                 {{ command }}
             </v-list-item-title>
             <v-list-item-subtitle v-if="description" class="text-wrap">{{ description }}</v-list-item-subtitle>

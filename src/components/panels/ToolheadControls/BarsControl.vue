@@ -7,7 +7,7 @@
                     small
                     :disabled="['printing'].includes(printer_state)"
                     :loading="loadings.includes('homeAll')"
-                    :color="homedAxes.includes('xyz') ? 'primary' : 'warning'"
+                    :color="homedAxes.includes('xyz') ? modeAccent : 'warning'"
                     @click="doHome">
                     <v-icon class="mr-1">{{ mdiHome }}</v-icon>
                     {{ $t('Panels.ToolheadControlPanel.ALL') }}
@@ -16,7 +16,7 @@
                     v-if="enableXYHoming"
                     :disabled="['printing'].includes(printer_state)"
                     :loading="loadings.includes('homeXY')"
-                    :color="homedAxes.includes('xy') ? 'primary' : 'warning'"
+                    :color="homedAxes.includes('xy') ? modeAccent : 'warning'"
                     small
                     class="ml-2"
                     @click="doHomeXY">
@@ -46,7 +46,7 @@
                 <v-btn
                     small
                     :disabled="['printing'].includes(printer_state)"
-                    :color="homedAxes !== '' ? 'primary' : 'warning'"
+                    :color="homedAxes !== '' ? modeAccent : 'warning'"
                     class="ml-2"
                     @click="doSend('M84')">
                     <v-icon>{{ mdiEngineOff }}</v-icon>
@@ -67,7 +67,7 @@
                     </v-btn>
                     <v-btn
                         :disabled="['printing'].includes(printer_state)"
-                        :color="homedAxes.includes('x') ? 'primary' : 'warning'"
+                        :color="homedAxes.includes('x') ? modeAccent : 'warning'"
                         :loading="loadings.includes('homeX')"
                         class="font-weight-bold btnHomeAxis btnGroup"
                         @click="doHomeX">
@@ -98,7 +98,7 @@
                     </v-btn>
                     <v-btn
                         :disabled="['printing'].includes(printer_state)"
-                        :color="homedAxes.includes('y') ? 'primary' : 'warning'"
+                        :color="homedAxes.includes('y') ? modeAccent : 'warning'"
                         :loading="loadings.includes('homeY')"
                         class="font-weight-bold btnHomeAxis btnGroup"
                         @click="doHomeY">
@@ -129,7 +129,7 @@
                     </v-btn>
                     <v-btn
                         :disabled="['printing'].includes(printer_state)"
-                        :color="homedAxes.includes('z') ? 'primary' : 'warning'"
+                        :color="homedAxes.includes('z') ? modeAccent : 'warning'"
                         :loading="loadings.includes('homeZ')"
                         class="font-weight-bold btnHomeAxis btnGroup"
                         @click="doHomeZ">
@@ -221,6 +221,10 @@ export default class BarsControl extends Mixins(BaseMixin, ControlMixin) {
         height: 28px;
         opacity: 0.8;
         min-width: auto !important;
+    }
+
+    .btnHomeAxis.secondary {
+        opacity: 1;
     }
 
     .v-btn:first-child {

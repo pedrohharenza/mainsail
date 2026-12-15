@@ -21,7 +21,7 @@
                     <v-btn
                         v-if="selected.length"
                         :title="$t('Files.Download')"
-                        color="primary"
+                        :color="modeAccent"
                         class="px-2 minwidth-0 ml-3"
                         :loading="isDownloadingZip"
                         @click="downloadSelected">

@@ -28,6 +28,7 @@
                         <v-text-field
                             v-if="controllable && pwm"
                             v-model="inputValue"
+                            :color="modeAccent"
                             :error="errors.length > 0"
                             suffix="%"
                             type="number"
@@ -66,7 +67,7 @@
                         :min="0.0"
                         :max="1.0"
                         :step="0.01"
-                        :color="sliderValue < off_below && sliderValue > 0 ? 'red' : undefined"
+                        :color="sliderValue < off_below && sliderValue > 0 ? 'red' : modeAccent"
                         hide-details
                         @change="changeSliderValue">
                         <template #prepend>

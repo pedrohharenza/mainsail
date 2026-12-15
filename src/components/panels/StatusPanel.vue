@@ -15,7 +15,7 @@
                     :size="30"
                     :width="5"
                     :value="printPercent"
-                    color="primary"
+                    :color="modeAccent"
                     class="mr-3" />
             </template>
             <template #buttons>
@@ -88,7 +88,7 @@
                 </v-container>
                 <v-divider class="mt-0 mb-0" />
             </template>
-            <v-tabs v-model="activeTab" fixed-tabs>
+            <v-tabs v-model="activeTab" :color="modeAccent" :slider-color="modeAccent" fixed-tabs>
                 <v-tab v-if="current_filename" href="#status">
                     <v-icon>{{ mdiSpeedometer }}</v-icon>
                 </v-tab>
@@ -207,7 +207,7 @@ export default class StatusPanel extends Mixins(BaseMixin) {
     }
 
     get jobQueueBadgeColor() {
-        return this.jobsCount > 0 ? 'primary darken-2' : 'grey darken-2'
+        return this.jobsCount > 0 ? `${this.modeAccent} darken-2` : 'grey darken-2'
     }
 
     get current_filename() {
@@ -302,7 +302,7 @@ export default class StatusPanel extends Mixins(BaseMixin) {
             },
             {
                 text: this.$t('Panels.StatusPanel.ClearPrintStats'),
-                color: 'primary',
+                color: this.modeAccent,
                 icon: mdiBroom,
                 key: 'statusPrintClear',
                 loading: this.loadingClearJob,
@@ -311,7 +311,7 @@ export default class StatusPanel extends Mixins(BaseMixin) {
             },
             {
                 text: this.$t('Panels.StatusPanel.ReprintJob'),
-                color: 'primary',
+                color: this.modeAccent,
                 icon: mdiPrinter,
                 key: 'statusPrintReprint',
                 loading: this.loadings.includes('statusPrintReprint'),

@@ -1,5 +1,5 @@
 <template>
-    <div>
+    <div :style="modeAccent === 'secondary' ? { '--color-primary': 'var(--v-secondary-base)' } : {}">
         <v-row>
             <v-col class="pa-0 mt-1">
                 <svg

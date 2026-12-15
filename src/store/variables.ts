@@ -4,6 +4,12 @@ import type { PrinterTempHistoryDatasetType } from '@/store/printer/tempHistory/
 export const defaultMode = 'dark'
 export const defaultTheme = 'mainsail'
 export const defaultLogoColor = '#D41216'
+export const modeColors = new Map([
+    ['printer', '#1565C0'],
+    ['laser', '#C62828'],
+    ['cnc', '#2E7D32'],
+])
+
 export const defaultPrimaryColor = '#2196f3'
 export const defaultBigThumbnailBackground = '#1e1e1e'
 

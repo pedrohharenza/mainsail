@@ -50,7 +50,7 @@
                         </v-row>
                         <v-row class="my-2">
                             <v-col class="py-0">
-                                <v-btn color="primary" class="text-uppercase" block @click="sendWithParams">
+                                <v-btn :color="modeAccent" class="text-uppercase" block @click="sendWithParams">
                                     {{ $t('Panels.MacrosPanel.Send') }}
                                 </v-btn>
                             </v-col>
@@ -92,7 +92,7 @@
                             </v-row>
                         </v-card-text>
                         <v-card-actions class="px-4 pb-4">
-                            <v-btn color="primary" class="text-uppercase" block @click="sendWithParams">
+                            <v-btn :color="modeAccent" class="text-uppercase" block @click="sendWithParams">
                                 {{ $t('Panels.MacrosPanel.Send') }}
                             </v-btn>
                         </v-card-actions>
