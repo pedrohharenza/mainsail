@@ -8,7 +8,9 @@
                     :title="label(item.id)"
                     :aria-label="label(item.id)"
                     :aria-pressed="item.id === machine.mode"
-                    :disabled="item.id !== machine.mode && !preview && (item.id === 'cnc' || !canChange || sending)"
+                    :disabled="
+                        item.id !== machine.mode && !preview && (!supportsMode(item.id) || !canChange || sending)
+                    "
                     :color="item.id === machine.mode ? 'secondary' : undefined"
                     :class="{ 'white--text': item.id === machine.mode }"
                     :text="item.id !== machine.mode"
@@ -248,23 +250,23 @@ export default class MachineModePanel extends BaseMixin {
         )
     }
 
+    supportsMode(mode: string | null | undefined): boolean {
+        return mode === 'printer' || mode === 'laser' || (this.isSimulator && mode === 'cnc')
+    }
+
     get canChange(): boolean {
         return (
             this.klipperReadyForGui &&
             !this.busy &&
             this.machine?.tool_change_pending === false &&
-            ['printer', 'laser'].includes(this.machine.mode)
+            this.supportsMode(this.machine.mode)
         )
     }
 
     get validRequest(): boolean {
         if (!this.klipperReadyForGui || this.sending) return false
         if (this.request === 'cancel') return !!this.machine?.tool_change_pending
-        return (
-            this.canChange &&
-            (this.request === 'printer' || this.request === 'laser') &&
-            this.request !== this.machine?.mode
-        )
+        return this.canChange && this.supportsMode(this.request) && this.request !== this.machine?.mode
     }
 
     @Watch('machine.mode')

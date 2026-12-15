@@ -8,6 +8,9 @@
                 <mainsail-logo v-else :color="logoColor" :class="logoClasses" router to="/" :ripple="false" />
             </router-link>
             <v-toolbar-title class="text-no-wrap ml-0 pl-2 mr-2">{{ printerName }}</v-toolbar-title>
+            <v-chip v-if="isSimulator" small label color="warning" class="mr-2">
+                {{ $t('MachineMode.Simulator') }}
+            </v-chip>
             <printer-selector v-if="countPrinters" />
             <v-spacer />
             <input

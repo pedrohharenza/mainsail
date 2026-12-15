@@ -45,6 +45,28 @@ Visit [docs.mainsail.xyz/setup](https://docs.mainsail.xyz/setup) to get started 
 Mainsail is also available in remote mode on [http://my.mainsail.xyz](http://my.mainsail.xyz). Find
 out [more](https://docs.mainsail.xyz/setup#mymainsailxyz).
 
+## Local Moonraker simulator
+
+After installing dependencies, run `npm run simulate` and open [127.0.0.1:8081](http://127.0.0.1:8081/).
+Look for the **Simulation** badge in the top bar. The normal Mainsail app connects to a virtual machine
+over WebSocket on the same local port. The simulator has no hardware connection.
+
+Select a mode on the dashboard and confirm the change. Click the matching sample file and select **Print**.
+
+| Mode         | Sample                 |
+| ------------ | ---------------------- |
+| Printer      | `printer-square.gcode` |
+| Laser        | `laser-outline.gcode`  |
+| CNC drilling | `cnc-holes.gcode`      |
+
+Try jogging the toolhead, sending `M114` from the console, pausing a job, or opening **G-Code Viewer → Current File**.
+The sidebar uses the existing viewer in all modes. CNC support here simulates motion only.
+
+The simulator supports a subset of Moonraker and G-code. Files are read-only samples. Motion and temperatures are
+approximations. All connected tabs share the virtual machine. Refreshing the page preserves its state.
+Stop the server with Ctrl+C and restart it to reset settings, job history, and machine state.
+The regular `npm run serve` command and production build use the normal connection settings.
+
 ## Documentation
 
 Visit [docs.mainsail.xyz](https://docs.mainsail.xyz) to view the full documentation.  

@@ -7,6 +7,10 @@ import { klipperRepos, modeColors } from '@/store/variables'
 
 @Component
 export default class BaseMixin extends Vue {
+    get isSimulator(): boolean {
+        return import.meta.env.DEV && import.meta.env.SIMULATOR === true
+    }
+
     get modeAccent(): 'primary' | 'secondary' {
         const mode = this.$store.state.printer?.machine_mode?.mode
         return modeColors.has(mode ?? '') ? 'secondary' : 'primary'

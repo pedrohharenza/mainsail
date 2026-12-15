@@ -631,6 +631,7 @@
         "ShortLaser": "Laser",
         "ShortPrinter": "Printer",
         "Simulation": "Simulated power",
+        "Simulator": "Simulation",
         "Stop": "Stop laser",
         "Unavailable": "Unavailable in Klipper"
     },

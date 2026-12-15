@@ -26,6 +26,7 @@
     },
     "include": [
         "vite.config.ts",
+        "simulator/**/*.ts",
         "src/types/*.d.ts",
         "components.d.ts",
         "src/main.ts",

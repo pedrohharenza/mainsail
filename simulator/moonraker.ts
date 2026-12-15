@@ -1,0 +1,310 @@
+import { Machine } from './machine.ts'
+import type { HistoryJob } from '../src/types/moonraker/HistoryRPC.ts'
+
+const square = ['G1 X60 Y60 F3000', 'G1 X160 Y60', 'G1 X160 Y160', 'G1 X60 Y160', 'G1 X60 Y60']
+const samples = new Map([
+    [
+        'printer-square.gcode',
+        [
+            'G90',
+            'M104 S200',
+            'M140 S60',
+            'G1 Z0.2',
+            ...square.map((line, i) => line + ' E' + i * 4),
+            'G1 Z0.4',
+            ...square.slice(1).map((line, i) => line + ' E' + (i + 5) * 4),
+        ],
+    ],
+    ['laser-outline.gcode', ['G90', ...square]],
+    [
+        'cnc-holes.gcode',
+        ['G90', 'G1 Z10 F1500', ...square.slice(0, 4).flatMap((line) => [line, 'G1 Z2 F300', 'G1 Z10 F1500'])],
+    ],
+])
+export const files = new Map([...samples].map(([filename, lines]) => [filename, lines.join('\n') + '\n']))
+const modified = Math.floor(Date.now() / 1000)
+function metadata(filename: string) {
+    const body = files.get(filename)
+    if (!body) throw Error('Sample file not found')
+    return {
+        filename,
+        size: body.length,
+        modified,
+        permissions: 'r',
+        slicer: 'Mainsail Simulator',
+        estimated_time: 15,
+        gcode_start_byte: 0,
+        gcode_end_byte: body.length,
+        thumbnails: [],
+    }
+}
+
+type Params = {
+    objects?: Record<string, string[] | null>
+    filename?: string
+    script?: string
+    path?: string
+    namespace?: string
+    key?: string
+    value?: unknown
+    start?: number
+    limit?: number
+}
+export type Subscription = NonNullable<Params['objects']>
+type Notify = (method: string, data?: unknown) => void
+
+export class Moonraker {
+    machine = new Machine()
+    private database = new Map<string, Record<string, unknown>>()
+    private jobs: HistoryJob[] = []
+    private shutdown = false
+    private events: { type: string; message: string; time: number }[] = []
+    constructor(private notify: Notify) {}
+
+    snapshot(objects: Subscription) {
+        const status: Record<string, object> = {}
+        for (const [name, data] of Object.entries(this.machine.status)) {
+            if (!Object.hasOwn(objects, name)) continue
+            const fields = objects[name]
+            if (fields !== null && !Array.isArray(fields)) throw Error('Invalid subscription')
+            status[name] = fields
+                ? Object.fromEntries(Object.entries(data).filter(([key]) => fields.includes(key)))
+                : data
+        }
+        return { status, eventtime: performance.now() / 1000 }
+    }
+
+    private settings({ namespace = 'mainsail', key, value }: Params, method: string) {
+        const root: Record<string, unknown> = this.database.get(namespace) ?? {}
+        this.database.set(namespace, root)
+        if (!key) return { namespace, key: null, value: root }
+        const parts = key.split('.')
+        const leaf = parts.pop()!
+        let record = root
+        for (const part of [...parts, leaf]) {
+            if (['__proto__', 'constructor', 'prototype'].includes(part)) throw Error('Invalid key')
+        }
+        for (const part of parts) {
+            if (!Object.hasOwn(record, part)) {
+                if (method !== 'server.database.post_item') return { namespace, key, value: null }
+                record[part] = {}
+            }
+            const child = record[part]
+            if (!child || typeof child !== 'object') throw Error('Invalid settings path')
+            record = child as Record<string, unknown>
+        }
+        if (method === 'server.database.post_item') record[leaf] = value
+        if (method === 'server.database.delete_item') delete record[leaf]
+        return { namespace, key, value: Object.hasOwn(record, leaf) ? record[leaf] : null }
+    }
+
+    private syncHistory() {
+        const job = this.jobs[0]
+        if (!job || job.end_time !== null) return
+        const stats = this.machine.status.print_stats
+        job.print_duration = stats.print_duration
+        job.total_duration = stats.total_duration
+        job.filament_used = stats.filament_used
+        if (this.machine.running) return
+        job.end_time = Date.now() / 1000
+        job.status = stats.state === 'complete' ? 'completed' : 'cancelled'
+        this.notify('notify_history_changed', { action: 'finished', job })
+    }
+
+    tick(dt: number) {
+        try {
+            this.machine.tick(dt)
+        } catch (error) {
+            this.machine.stop()
+            this.notify('notify_gcode_response', '!! ' + String(error))
+        }
+        this.syncHistory()
+    }
+
+    request(method: string, p: Params = {}, connectionId = 1): unknown {
+        const state = this.shutdown ? 'shutdown' : 'ready'
+        const machine = this.machine
+        switch (method) {
+            case 'server.connection.identify':
+                return { connection_id: connectionId }
+            case 'server.info':
+                return {
+                    klippy_connected: true,
+                    klippy_state: state,
+                    components: ['file_manager', 'database', 'history'],
+                    failed_components: [],
+                    warnings: [],
+                    registered_directories: ['config', 'gcodes'],
+                    api_version: [1, 5, 0],
+                    api_version_string: '1.5.0',
+                    moonraker_version: 'v0.9.0-simulator',
+                    websocket_count: 1,
+                }
+            case 'server.config':
+                return {
+                    config: { server: {}, file_manager: {}, data_store: { temperature_store_size: 1200 } },
+                    orig: {},
+                    files: [],
+                }
+            case 'machine.system_info':
+                return {
+                    system_info: {
+                        cpu_info: { cpu_count: 1, model: 'Virtual CPU', total_memory: 1048576 },
+                        distribution: { name: 'Simulator' },
+                        network: {},
+                        available_services: [],
+                        service_state: {},
+                        virtualization: { virt_type: 'none' },
+                    },
+                }
+            case 'machine.proc_stats':
+                return {
+                    cpu_temp: 34,
+                    system_uptime: process.uptime(),
+                    system_cpu_usage: { cpu: 1 },
+                    network: {},
+                    moonraker_stats: [],
+                    throttled_state: { bits: 0, flags: [] },
+                }
+            case 'server.database.list':
+                return { namespaces: [...this.database.keys()] }
+            case 'server.database.get_item':
+            case 'server.database.post_item':
+            case 'server.database.delete_item':
+                return this.settings(p, method)
+            case 'server.webcams.list':
+                return { webcams: [] }
+            case 'server.gcode_store':
+                return { gcode_store: this.events }
+            case 'server.temperature_store':
+                return Object.fromEntries(
+                    (['extruder', 'heater_bed'] as const).map((name) => {
+                        const h = machine.status[name]
+                        return [name, { temperatures: [h.temperature], targets: [h.target], powers: [h.power] }]
+                    })
+                )
+            case 'server.files.get_directory': {
+                const name = p.path?.replace(/^\/+|\/+$/g, '') || 'gcodes'
+                if (!['config', 'gcodes'].includes(name)) throw Error('Unknown directory')
+                return {
+                    dirs: [],
+                    files: name === 'gcodes' ? [...files.keys()].map(metadata) : [],
+                    disk_usage: { total: 1000000, used: 1000, free: 999000 },
+                    root_info: { name, permissions: 'r' },
+                }
+            }
+            case 'server.files.metadata':
+            case 'server.files.metascan':
+                return metadata(p.filename ?? '')
+            case 'server.history.list':
+                return {
+                    count: this.jobs.length,
+                    jobs: this.jobs.slice(p.start ?? 0, (p.start ?? 0) + (p.limit ?? 100)),
+                }
+            case 'server.history.totals': {
+                const totals = {
+                    total_jobs: 0,
+                    total_time: 0,
+                    total_print_time: 0,
+                    total_filament_used: 0,
+                    longest_job: 0,
+                    longest_print: 0,
+                }
+                for (const job of this.jobs) {
+                    if (job.end_time === null) continue
+                    totals.total_jobs++
+                    totals.total_time += job.total_duration
+                    totals.total_print_time += job.print_duration
+                    totals.total_filament_used += job.filament_used
+                    totals.longest_job = Math.max(totals.longest_job, job.total_duration)
+                    totals.longest_print = Math.max(totals.longest_print, job.print_duration)
+                }
+                return { job_totals: totals, auxiliary_totals: [] }
+            }
+            case 'printer.info':
+                return {
+                    state,
+                    state_message: this.shutdown ? 'Simulated emergency stop' : 'Printer is ready',
+                    hostname: 'Virtual machine',
+                    software_version: 'v0.13.0-simulator',
+                    config_file: '/simulator/config/printer.cfg',
+                }
+            case 'printer.objects.list':
+                return { objects: Object.keys(machine.status) }
+            case 'printer.query_endstops.status':
+                return Object.fromEntries(
+                    ['x', 'y', 'z'].map((axis, i) => [
+                        'stepper_' + axis,
+                        machine.status.toolhead.position[i] === 0 ? 'TRIGGERED' : 'open',
+                    ])
+                )
+            case 'printer.objects.query':
+            case 'printer.objects.subscribe':
+                return this.snapshot(p.objects ?? {})
+            case 'printer.emergency_stop':
+                machine.stop()
+                this.shutdown = true
+                this.notify('notify_klippy_shutdown')
+                break
+            case 'printer.restart':
+            case 'printer.firmware_restart':
+                machine.stop()
+                this.syncHistory()
+                this.machine = new Machine()
+                this.shutdown = false
+                this.notify('notify_klippy_ready')
+                break
+            default:
+                if (this.shutdown) throw Error('Restart the virtual machine first')
+                this.handleCommand(method, p)
+        }
+        this.syncHistory()
+        return 'ok'
+    }
+
+    private handleCommand(method: string, p: Params) {
+        switch (method) {
+            case 'printer.gcode.script': {
+                const message = p.script ?? ''
+                const response = this.machine.script(message) ?? 'ok'
+                const time = Date.now() / 1000
+                this.events.push({ type: 'command', message, time }, { type: 'response', message: response, time })
+                this.events = this.events.slice(-200)
+                this.notify('notify_gcode_response', response)
+                break
+            }
+            case 'printer.print.start': {
+                const filename = p.filename ?? ''
+                const body = files.get(filename)
+                if (!body) throw Error('Unknown sample')
+                if (!filename.startsWith(this.machine.status.machine_mode.mode + '-'))
+                    throw Error('Select the matching machine mode first')
+                if (this.machine.status.toolhead.homed_axes.length < 3) throw Error('Home all axes first')
+                this.machine.start(filename, body)
+                const job: HistoryJob = {
+                    job_id: String(this.jobs.length + 1),
+                    user: 'Simulator',
+                    filename,
+                    exists: true,
+                    status: 'in_progress',
+                    start_time: Date.now() / 1000,
+                    end_time: null,
+                    print_duration: 0,
+                    total_duration: 0,
+                    filament_used: 0,
+                    metadata: metadata(filename),
+                }
+                this.jobs.unshift(job)
+                this.notify('notify_history_changed', { action: 'added', job })
+                break
+            }
+            case 'printer.print.pause':
+            case 'printer.print.resume':
+            case 'printer.print.cancel':
+                this.machine.job(method.split('.')[2])
+                break
+            default:
+                throw Error('Unsupported simulator method: ' + method)
+        }
+    }
+}
