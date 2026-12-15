@@ -2,7 +2,8 @@
 
 ## Git Workflow
 
-Submit PRs against `develop` branch (not `master`).
+Submit feature and fix PRs against `develop`, the default development branch.
+Reserve `main` for stable releases. The release workflow fast-forwards `main` from `develop`.
 
 Sign off commits with DCO:
 
