@@ -43,6 +43,12 @@
             </v-alert>
         </v-card>
         <slot />
+        <laser-xy-control
+            v-if="machine && machine.mode === 'laser' && toolheadAvailable"
+            :preview="preview"
+            :ready="laserReady"
+            @command="sendMovement"
+            @preview-position="previewPosition" />
         <panel
             v-if="machine && machine.mode === 'laser'"
             :icon="mdiLaserPointer"
@@ -120,10 +126,11 @@
 import { Component, Prop, Watch } from 'vue-property-decorator'
 import { mdiPrinter3dNozzle, mdiLaserPointer, mdiCogOutline, mdiStopCircle } from '@mdi/js'
 import Panel from '@/components/ui/Panel.vue'
+import LaserXyControl from '@/components/panels/ToolheadControls/LaserXyControl.vue'
 import BaseMixin from '@/components/mixins/base'
 import type { PrinterState } from '@/store/printer/types'
 
-@Component({ components: { Panel } })
+@Component({ components: { Panel, LaserXyControl } })
 export default class MachineModePanel extends BaseMixin {
     @Prop({ type: Boolean, default: false }) readonly preview!: boolean
 
@@ -150,6 +157,19 @@ export default class MachineModePanel extends BaseMixin {
 
     get laser(): PrinterState['laser'] {
         return this.$store.state.printer.laser
+    }
+
+    get toolheadAvailable(): boolean {
+        return !!this.$store.state.printer.toolhead && this.$store.getters['printer/kinematics'] !== 'none'
+    }
+
+    async sendMovement(command: string) {
+        if (this.preview || !this.laserReady) return
+        await this.sendCommand(command)
+    }
+
+    previewPosition(position: number[], homedAxes: string) {
+        if (this.preview && this.laserReady) this.$emit('preview-position', position, homedAxes)
     }
 
     get commands(): Record<string, unknown> {

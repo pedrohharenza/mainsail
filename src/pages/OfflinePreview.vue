@@ -11,6 +11,7 @@
                 <page-dashboard
                     preview
                     @preview-mode="selectMode"
+                    @preview-position="setPosition"
                     @preview-arm="setArmed"
                     @preview-focus="adjustFocus" />
             </v-container>
@@ -31,6 +32,13 @@ export default class OfflinePreview extends Vue {
     }
     mode = new URLSearchParams(location.search).get('preview') === 'laser' ? 'laser' : 'printer'
     armTimer: number | undefined = undefined
+
+    setPosition(position: number[], homedAxes: string) {
+        this.$store.commit('printer/setStatus', {
+            toolhead: { position, homed_axes: homedAxes },
+            gcode_move: { gcode_position: [...position] },
+        })
+    }
 
     setArmed(armed: boolean) {
         window.clearTimeout(this.armTimer)

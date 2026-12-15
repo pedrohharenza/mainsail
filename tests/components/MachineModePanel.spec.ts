@@ -7,6 +7,7 @@ import i18n from '@/plugins/i18n'
 import MachineModePanel from '@/components/panels/MachineModePanel.vue'
 import OfflinePreview from '@/pages/OfflinePreview.vue'
 import { printer } from '@/store/printer'
+import { getDefaultState as guiState } from '@/store/gui'
 import { socket, getDefaultState as socketState } from '@/store/socket'
 import { server, getDefaultState as serverState } from '@/store/server'
 
@@ -38,11 +39,18 @@ describe('MachineModePanel', () => {
         const gcode = { commands: { ARM_LASER: {}, DISARM_LASER: {}, LASER_FOCUS: {} } as Record<string, object> }
         const configfile = { settings: { machine_mode: { laser_z_max_travel: 2 } } }
         const stats = { state: 'standby' }
+        const toolhead = {
+            homed_axes: 'xy',
+            position: [110, 110, 5, 0],
+            axis_minimum: [0, 0, 0, 0],
+            axis_maximum: [220, 220, 250, 0],
+        }
         const store = new Store({
             state: {
                 socket: { isConnected: true },
                 server: { klippy_connected: true, klippy_state: 'ready' },
-                printer: { machine_mode: machine, print_stats: stats, laser, gcode, configfile },
+                printer: { machine_mode: machine, print_stats: stats, laser, gcode, configfile, toolhead },
+                gui: guiState(),
             },
             actions: { 'printer/sendGcode': (_, script) => send(script) },
             getters: { 'gui/getPanelExpand': () => () => true },
@@ -53,7 +61,7 @@ describe('MachineModePanel', () => {
             i18n,
             render: (h) => h('v-app', [h(MachineModePanel)]),
         }).$mount()
-        return { machine, stats, send, laser, gcode }
+        return { machine, stats, send, laser, gcode, toolhead }
     }
 
     function button(key: string) {
@@ -66,8 +74,84 @@ describe('MachineModePanel', () => {
     afterEach(() => vm.$destroy())
 
     function focus(distance: string) {
-        return Array.from(vm.$el.querySelectorAll('button')).find((el) => el.textContent?.trim() === distance)
+        return Array.from(vm.$el.querySelectorAll('.laser-control-panel button')).find(
+            (el) => el.textContent?.trim() === distance
+        ) as HTMLButtonElement | undefined
     }
+
+    function xy(label: string): HTMLButtonElement {
+        const text = label === 'XY' ? i18n.t('Panels.ToolheadControlPanel.ALL') : label.replace('-', '–')
+        return Array.from(vm.$el.querySelectorAll<HTMLButtonElement>('.laser-xy-panel button')).find(
+            (el) => el.textContent?.trim() === text
+        )!
+    }
+
+    it('has only X and Y inputs and submits a bounded absolute move for one axis', async () => {
+        const { machine, send } = mount()
+        machine.mode = 'laser'
+        await Vue.nextTick()
+        const fields = vm.$el.querySelectorAll<HTMLInputElement>('.laser-xy-panel input')
+        expect(fields).toHaveLength(2)
+        const y = fields[1]
+        for (const value of ['250', '42.5']) {
+            y.value = value
+            y.dispatchEvent(new Event('input'))
+            await Vue.nextTick()
+            y.form!.dispatchEvent(new Event('submit'))
+            await Vue.nextTick()
+        }
+        expect(send).toHaveBeenCalledTimes(1)
+        expect(send).toHaveBeenCalledWith(
+            'SAVE_GCODE_STATE NAME=_ui_movement\nG90\nG1 Y42.5 F6000\nRESTORE_GCODE_STATE NAME=_ui_movement'
+        )
+    })
+
+    it.each([
+        ['X', 'G28 X'],
+        ['Y', 'G28 Y'],
+        ['XY', 'G28 X Y'],
+    ])('homes only %s in laser mode', async (name, command) => {
+        const { machine, send, toolhead } = mount()
+        expect(vm.$el.querySelector('.laser-xy-panel')).toBeNull()
+        machine.mode = 'laser'
+        toolhead.homed_axes = ''
+        await Vue.nextTick()
+        expect(xy('+10').disabled).toBe(true)
+        xy(name).click()
+        expect(send).toHaveBeenCalledWith(command)
+    })
+
+    it('uses the mode color for homed controls and keeps unhomed axes in warning color', async () => {
+        const { machine, toolhead } = mount()
+        machine.mode = 'laser'
+        await Vue.nextTick()
+        expect(vm.$el.querySelectorAll('.laser-xy-panel .text-center button.secondary')).toHaveLength(2)
+        expect(xy('X').classList.contains('secondary')).toBe(true)
+        expect(xy('Y').classList.contains('secondary')).toBe(true)
+        toolhead.homed_axes = 'x'
+        await Vue.nextTick()
+        expect(xy('X').classList.contains('secondary')).toBe(true)
+        expect(xy('Y').classList.contains('warning')).toBe(true)
+        expect(xy('XY').classList.contains('warning')).toBe(true)
+    })
+
+    it('uses relative XY moves and blocks out-of-range, unhomed and armed jogging', async () => {
+        const { machine, toolhead, send, laser } = mount()
+        machine.mode = 'laser'
+        toolhead.homed_axes = 'x'
+        toolhead.position = [215, 110, 5, 0]
+        await Vue.nextTick()
+        expect(xy('+10').disabled).toBe(true)
+        expect(vm.$el.querySelector<HTMLButtonElement>('.jog-row:last-child button')?.disabled).toBe(true)
+        xy('-10').click()
+        expect(send).toHaveBeenCalledWith(
+            'SAVE_GCODE_STATE NAME=_ui_movement\nG91\nG1 X-10 F6000\nRESTORE_GCODE_STATE NAME=_ui_movement'
+        )
+        laser.armed = true
+        await Vue.nextTick()
+        expect(xy('-10').disabled).toBe(true)
+        expect(xy('XY').disabled).toBe(true)
+    })
 
     it('arms simulation only in laser mode and keeps disarm available while armed', async () => {
         const { machine, laser, send } = mount()
@@ -132,6 +216,7 @@ describe('MachineModePanel', () => {
         const store = new Store({
             getters: { 'gui/getPanels': () => () => [] },
             modules: {
+                gui: { state: guiState() },
                 socket: { ...socket, state: socketState() },
                 server: { ...server, state: serverState() },
                 printer: { ...printer, state: {}, actions: { sendGcode: send } },
@@ -142,7 +227,24 @@ describe('MachineModePanel', () => {
         button('Laser')!.click()
         await Vue.nextTick()
         const panel = vm.$el.querySelector('.laser-control-panel')!
-        expect(panel.previousElementSibling?.textContent).toBe('Standby')
+        const toolhead = vm.$el.querySelector('.laser-xy-panel')!
+        expect(toolhead.previousElementSibling?.textContent).toBe('Standby')
+        expect(panel.previousElementSibling).toBe(toolhead)
+        xy('+10').click()
+        await Vue.nextTick()
+        const x = toolhead.querySelector('input')!
+        expect(x.value).toBe('120.00')
+        toolhead.querySelector<HTMLButtonElement>('.text-center button:last-child')!.click()
+        await Vue.nextTick()
+        expect(x.disabled).toBe(true)
+        xy('X').click()
+        await Vue.nextTick()
+        expect(x.disabled).toBe(false)
+        expect(toolhead.querySelectorAll('input')[1].disabled).toBe(true)
+        xy('XY').click()
+        await Vue.nextTick()
+        expect(xy('-1').disabled).toBe(true)
+        expect(x.value).toBe('0.00')
         expect(panel.closest('[inert]')).toBeNull()
         expect(panel.querySelector('header')?.contains(button('Stop')!)).toBe(true)
         focus('+1')!.click()

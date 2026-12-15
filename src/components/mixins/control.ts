@@ -178,9 +178,13 @@ export default class ControlMixin extends Vue {
     }
 
     doSendMove(gcode: string, feedrate: number) {
+        this.doSend(this.moveCommand(gcode, feedrate))
+    }
+
+    moveCommand(gcode: string, feedrate: number, absolute = false): string {
         let command =
             `SAVE_GCODE_STATE NAME=_ui_movement\n` +
-            `G91\n` +
+            (absolute ? 'G90\n' : 'G91\n') +
             `G1 ${gcode} F${feedrate * 60}\n` +
             `RESTORE_GCODE_STATE NAME=_ui_movement`
 
@@ -196,9 +200,10 @@ export default class ControlMixin extends Vue {
                 .join(' ')
 
             command = `_CLIENT_LINEAR_MOVE ${gcode} F=${feedrate * 60}`
+            if (absolute) command += ' ABSOLUTE=1'
         }
 
-        this.doSend(command)
+        return command
     }
 
     doSend(gcode: string) {
