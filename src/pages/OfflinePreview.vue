@@ -1,5 +1,5 @@
 <template>
-    <v-app>
+    <v-app :style="toolbarStyles">
         <v-app-bar app color="primary" dark dense>
             <v-toolbar-title>{{ $t('MachineMode.Preview') }}</v-toolbar-title>
             <v-spacer />
@@ -8,11 +8,11 @@
         <v-main>
             <v-container fluid>
                 <p class="text-body-2">{{ $t('MachineMode.PreviewInfo') }}</p>
-                <machine-mode-panel preview @preview-mode="selectMode" />
-                <v-alert v-if="mode === 'cnc'" type="info">{{ $t('MachineMode.PreviewCnc') }}</v-alert>
-                <div inert>
-                    <page-dashboard hide-mode-panel />
-                </div>
+                <page-dashboard
+                    preview
+                    @preview-mode="selectMode"
+                    @preview-arm="setArmed"
+                    @preview-focus="adjustFocus" />
             </v-container>
         </v-main>
     </v-app>
@@ -20,15 +20,39 @@
 
 <script lang="ts">
 import { Component, Vue } from 'vue-property-decorator'
-import MachineModePanel from '@/components/panels/MachineModePanel.vue'
 import PageDashboard from '@/pages/Dashboard.vue'
-import { checkKlipperConfigModules } from '@/store/variables'
+import { checkKlipperConfigModules, panelToolbarHeight } from '@/store/variables'
 
-@Component({ components: { MachineModePanel, PageDashboard } })
+@Component({ components: { PageDashboard } })
 export default class OfflinePreview extends Vue {
-    mode = 'printer'
+    readonly toolbarStyles = {
+        '--panel-toolbar-icon-btn-width': panelToolbarHeight + 'px',
+        '--panel-toolbar-text-btn-height': panelToolbarHeight + 'px',
+    }
+    mode = new URLSearchParams(location.search).get('preview') === 'laser' ? 'laser' : 'printer'
+    armTimer: number | undefined = undefined
+
+    setArmed(armed: boolean) {
+        window.clearTimeout(this.armTimer)
+        this.$store.commit('printer/setStatus', {
+            laser: { armed, state: armed ? 'armed' : 'idle', simulated_power: 0 },
+        })
+        if (armed) this.armTimer = window.setTimeout(() => this.setArmed(false), 60000)
+    }
+
+    adjustFocus(distance: number) {
+        const offset = this.$store.state.printer.machine_mode?.laser_z_offset ?? 0
+        this.$store.commit('printer/setStatus', {
+            machine_mode: { laser_z_offset: Number((offset + distance).toFixed(3)) },
+        })
+    }
+
+    beforeDestroy() {
+        window.clearTimeout(this.armTimer)
+    }
 
     selectMode(mode: string) {
+        this.setArmed(false)
         this.mode = mode
         this.$store.commit('printer/setStatus', { machine_mode: { mode } })
     }

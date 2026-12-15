@@ -5,13 +5,21 @@ import Vuex, { Store } from 'vuex'
 import vuetify from '@/plugins/vuetify'
 import i18n from '@/plugins/i18n'
 import MachineModePanel from '@/components/panels/MachineModePanel.vue'
+import OfflinePreview from '@/pages/OfflinePreview.vue'
+import { printer } from '@/store/printer'
+import { socket, getDefaultState as socketState } from '@/store/socket'
+import { server, getDefaultState as serverState } from '@/store/server'
+
+vi.mock('@/components/panels/StatusPanel.vue', () => ({
+    default: { render: (h: typeof Vue.prototype.$createElement) => h('div', 'Standby') },
+}))
 
 Vue.use(Vuex)
 
 describe('MachineModePanel', () => {
     let vm: Vue
 
-    function mount(preview = false) {
+    function mount() {
         const send = vi.fn()
         const machine = {
             mode: 'printer',
@@ -37,19 +45,21 @@ describe('MachineModePanel', () => {
                 printer: { machine_mode: machine, print_stats: stats, laser, gcode, configfile },
             },
             actions: { 'printer/sendGcode': (_, script) => send(script) },
+            getters: { 'gui/getPanelExpand': () => () => true },
         })
         vm = new Vue({
             store,
             vuetify,
             i18n,
-            render: (h) => h('v-app', [h(MachineModePanel, { props: { preview } })]),
+            render: (h) => h('v-app', [h(MachineModePanel)]),
         }).$mount()
         return { machine, stats, send, laser, gcode }
     }
 
     function button(key: string) {
-        return Array.from(vm.$el.querySelectorAll('button')).find((el) =>
-            el.textContent?.includes(i18n.t('MachineMode.' + key).toString())
+        const label = i18n.t('MachineMode.' + key).toString()
+        return Array.from(vm.$el.querySelectorAll('button')).find(
+            (el) => el.getAttribute('aria-label') === label || el.textContent?.includes(label)
         )
     }
 
@@ -117,13 +127,36 @@ describe('MachineModePanel', () => {
         }
     })
 
-    it('keeps offline controls read-only', async () => {
-        const { machine, send } = mount(true)
-        machine.mode = 'laser'
+    it('simulates focus, arm, disarm and stop without dispatching commands', async () => {
+        const send = vi.fn()
+        const store = new Store({
+            getters: { 'gui/getPanels': () => () => [] },
+            modules: {
+                socket: { ...socket, state: socketState() },
+                server: { ...server, state: serverState() },
+                printer: { ...printer, state: {}, actions: { sendGcode: send } },
+            },
+        })
+        vm = new Vue({ store, vuetify, i18n, render: (h) => h(OfflinePreview) }).$mount()
+        expect(vm.$el.querySelector('.laser-control-panel')).toBeNull()
+        button('Laser')!.click()
         await Vue.nextTick()
-        for (const control of [button('ArmSimulation'), button('Disarm'), focus('+1'), button('Stop')]) {
-            expect(control?.disabled).toBe(true)
-            control!.click()
+        const panel = vm.$el.querySelector('.laser-control-panel')!
+        expect(panel.previousElementSibling?.textContent).toBe('Standby')
+        expect(panel.closest('[inert]')).toBeNull()
+        expect(panel.querySelector('header')?.contains(button('Stop')!)).toBe(true)
+        focus('+1')!.click()
+        await Vue.nextTick()
+        focus('-0.1')!.click()
+        await Vue.nextTick()
+        expect(vm.$el.textContent).toContain('1.150 mm')
+        for (const key of ['Disarm', 'Stop']) {
+            button('ArmSimulation')!.click()
+            await Vue.nextTick()
+            expect(focus('+1')?.disabled).toBe(true)
+            button(key)!.click()
+            await Vue.nextTick()
+            expect(focus('+1')?.disabled).toBe(false)
         }
         expect(send).not.toHaveBeenCalled()
     })

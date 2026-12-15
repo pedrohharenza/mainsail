@@ -1,93 +1,32 @@
 <template>
-    <v-card v-if="machine" class="mb-3">
-        <v-card-text>
-            <div class="d-flex align-center flex-wrap">
-                <div class="mr-auto pr-4">
-                    <div class="text-caption">{{ $t('MachineMode.Active') }}</div>
-                    <div class="text-h6 text--primary">{{ label(machine.mode) }}</div>
-                </div>
+    <div>
+        <v-card v-if="machine" class="mb-3 mb-md-6 pa-2">
+            <div class="mode-buttons" role="group" :aria-label="$t('MachineMode.Active')">
                 <v-btn
                     v-for="item in modes"
                     :key="item.id"
-                    class="ma-1"
-                    outlined
-                    :color="machine.mode === item.id ? 'primary' : undefined"
-                    :disabled="item.id === machine.mode || (!preview && (item.id === 'cnc' || !canChange || sending))"
+                    :title="label(item.id)"
+                    :aria-label="label(item.id)"
+                    :aria-pressed="item.id === machine.mode"
+                    :disabled="item.id !== machine.mode && !preview && (item.id === 'cnc' || !canChange || sending)"
+                    :color="item.id === machine.mode ? 'primary' : undefined"
+                    :text="item.id !== machine.mode"
+                    depressed
                     @click="selectMode(item.id)">
-                    <v-icon left>{{ item.icon }}</v-icon>
-                    {{ label(item.id) }}
+                    <v-icon small left>{{ item.icon }}</v-icon>
+                    {{ $t('MachineMode.Short' + item.name) }}
                 </v-btn>
             </div>
-            <div v-if="!preview && machine.mode !== 'cnc'" class="text-caption text-right">
-                {{ label('cnc') }} · {{ $t('MachineMode.Unavailable') }}
+            <div v-if="preview && machine.mode === 'cnc'" class="pa-2 text-body-2">
+                {{ $t('MachineMode.PreviewCnc') }}
             </div>
-            <template v-if="machine.mode === 'laser'">
-                <v-divider class="my-3" />
-                <div class="d-flex align-center flex-wrap">
-                    <template v-if="laser">
-                        <v-chip class="mr-4 my-1" :color="laser.fault ? 'error' : laser.armed ? 'warning' : undefined">
-                            {{ laser.state }}
-                        </v-chip>
-                        <span class="mr-4">
-                            {{ $t(laser.simulation ? 'MachineMode.Simulation' : 'MachineMode.Output') }}
-                            <strong>
-                                {{ ((laser.simulation ? laser.simulated_power : laser.pwm_duty) * 100).toFixed(1) }}%
-                            </strong>
-                        </span>
-                    </template>
-                    <span v-else>{{ $t('MachineMode.Missing') }}</span>
-                    <span v-if="machine.laser_z_mode === 'relative'" class="mr-4">
-                        {{ $t('MachineMode.Focus') }}
-                        <strong>{{ machine.laser_z_offset.toFixed(3) }} mm</strong>
-                    </span>
-                    <v-spacer />
-                    <v-btn
-                        v-if="laser"
-                        :disabled="preview"
-                        color="error"
-                        @click="$store.dispatch('printer/sendGcode', 'LASER_OFF')">
-                        {{ $t('MachineMode.Stop') }}
-                    </v-btn>
-                </div>
-                <v-alert v-if="laser && laser.fault" type="error" class="mt-3 mb-0">{{ laser.fault }}</v-alert>
-                <div v-if="laser" class="d-flex align-center flex-wrap mt-2">
-                    <v-btn
-                        v-if="armCommand"
-                        class="mr-2 my-1"
-                        color="primary"
-                        :disabled="!laserReady"
-                        @click="sendLaserCommand(armCommand)">
-                        {{ $t('MachineMode.ArmSimulation') }}
-                    </v-btn>
-                    <v-btn
-                        v-if="disarmCommand"
-                        class="mr-4 my-1"
-                        outlined
-                        :disabled="preview || !klipperReadyForGui"
-                        @click="disarm">
-                        {{ $t('MachineMode.Disarm') }}
-                    </v-btn>
-                    <div v-if="focusSteps.length" class="d-flex align-center flex-wrap">
-                        <span class="mr-2">{{ $t('MachineMode.FocusZ') }}</span>
-                        <v-btn
-                            v-for="step in focusSteps"
-                            :key="step.distance"
-                            class="mr-1 my-1"
-                            outlined
-                            :disabled="!laserReady || !step.inRange"
-                            @click="sendLaserCommand(step.command)">
-                            {{ step.distance > 0 ? '+' : '' }}{{ step.distance }}
-                        </v-btn>
-                    </div>
-                </div>
-            </template>
             <v-alert v-if="machine.tool_change_pending" type="warning" class="mt-3 mb-0">
                 {{ $t('MachineMode.Pending', { mode: label(machine.pending_mode) }) }}
                 <v-btn v-if="!request" outlined small class="ma-1" :disabled="sending" @click="request = 'cancel'">
                     {{ $t('MachineMode.Cancel') }}
                 </v-btn>
             </v-alert>
-            <div v-else-if="busy" class="mt-2">{{ $t('MachineMode.Idle') }}</div>
+            <div v-else-if="busy && !preview" class="mt-2">{{ $t('MachineMode.Idle') }}</div>
             <v-alert v-if="request" outlined type="warning" class="mt-3 mb-0">
                 {{
                     request === 'cancel'
@@ -101,21 +40,97 @@
                     </v-btn>
                 </div>
             </v-alert>
-        </v-card-text>
-    </v-card>
+        </v-card>
+        <slot />
+        <panel
+            v-if="machine && machine.mode === 'laser'"
+            :icon="mdiLaserPointer"
+            :title="$t('MachineMode.Controls')"
+            :collapsible="true"
+            :local-expand="preview"
+            card-class="laser-control-panel">
+            <template #buttons>
+                <v-btn v-if="laser" text tile color="error" @click="stopLaser('LASER_OFF')">
+                    <v-icon small left>{{ mdiStopCircle }}</v-icon>
+                    {{ $t('MachineMode.Stop') }}
+                </v-btn>
+            </template>
+            <v-card-text v-if="laser">
+                <div class="d-flex align-center justify-space-between">
+                    <v-chip small :color="laser.fault ? 'error' : laser.armed ? 'warning' : undefined">
+                        {{ laser.state }}
+                    </v-chip>
+                    <span>
+                        {{ $t(laser.simulation ? 'MachineMode.Simulation' : 'MachineMode.Output') }}
+                        <strong class="text--primary ml-1">
+                            {{ ((laser.simulation ? laser.simulated_power : laser.pwm_duty) * 100).toFixed(1) }}%
+                        </strong>
+                    </span>
+                </div>
+                <v-alert v-if="laser.fault" type="error" class="mt-3 mb-0">{{ laser.fault }}</v-alert>
+                <v-row v-if="armCommand || disarmCommand" dense class="mt-2">
+                    <v-col v-if="armCommand">
+                        <v-btn
+                            block
+                            small
+                            color="primary"
+                            :disabled="!laserReady"
+                            @click="sendLaserCommand(armCommand)">
+                            {{ $t('MachineMode.ArmSimulation') }}
+                        </v-btn>
+                    </v-col>
+                    <v-col v-if="disarmCommand">
+                        <v-btn block small outlined :disabled="!klipperReadyForGui" @click="stopLaser(disarmCommand)">
+                            {{ $t('MachineMode.Disarm') }}
+                        </v-btn>
+                    </v-col>
+                </v-row>
+                <template v-if="machine.laser_z_mode === 'relative'">
+                    <v-divider class="my-4" />
+                    <div class="d-flex align-center justify-space-between">
+                        <span>{{ $t('MachineMode.Focus') }}</span>
+                        <strong class="text--primary">{{ machine.laser_z_offset.toFixed(3) }} mm</strong>
+                    </div>
+                    <v-row
+                        v-if="focusSteps.length"
+                        dense
+                        class="mt-1"
+                        role="group"
+                        :aria-label="$t('MachineMode.FocusZ')">
+                        <v-col v-for="step in focusSteps" :key="step.distance">
+                            <v-btn
+                                block
+                                small
+                                :disabled="!laserReady || !step.inRange"
+                                @click="sendLaserCommand(step.command)">
+                                {{ step.distance > 0 ? '+' : '' }}{{ step.distance }}
+                            </v-btn>
+                        </v-col>
+                    </v-row>
+                </template>
+                <div v-if="preview && laser.armed" class="mt-3 text-caption">{{ $t('MachineMode.PreviewArmed') }}</div>
+            </v-card-text>
+            <v-card-text v-else>{{ $t('MachineMode.Missing') }}</v-card-text>
+        </panel>
+    </div>
 </template>
 
 <script lang="ts">
 import { Component, Prop, Watch } from 'vue-property-decorator'
-import { mdiPrinter3dNozzle, mdiLaserPointer, mdiCogOutline } from '@mdi/js'
+import { mdiPrinter3dNozzle, mdiLaserPointer, mdiCogOutline, mdiStopCircle } from '@mdi/js'
+import Panel from '@/components/ui/Panel.vue'
 import BaseMixin from '@/components/mixins/base'
 import type { PrinterState } from '@/store/printer/types'
 
-@Component
+@Component({ components: { Panel } })
 export default class MachineModePanel extends BaseMixin {
     @Prop({ type: Boolean, default: false }) readonly preview!: boolean
 
+    readonly mdiLaserPointer = mdiLaserPointer
+    readonly mdiStopCircle = mdiStopCircle
+
     selectMode(mode: string) {
+        if (mode === this.machine?.mode) return
         if (this.preview) this.$emit('preview-mode', mode)
         else this.request = mode
     }
@@ -152,7 +167,6 @@ export default class MachineModePanel extends BaseMixin {
 
     get laserReady(): boolean {
         return (
-            !this.preview &&
             this.canChange &&
             !this.sending &&
             !this.request &&
@@ -181,14 +195,19 @@ export default class MachineModePanel extends BaseMixin {
 
     async sendLaserCommand(command: string) {
         if (!this.laserReady) return
-        if (command !== this.armCommand && !this.focusSteps.some((step) => step.inRange && step.command === command))
+        const focus = this.focusSteps.find((step) => step.inRange && step.command === command)
+        if (command !== this.armCommand && !focus) return
+        if (this.preview) {
+            if (focus) this.$emit('preview-focus', focus.distance)
+            else this.$emit('preview-arm', true)
             return
+        }
         await this.sendCommand(command)
     }
 
-    disarm() {
-        if (this.preview || !this.klipperReadyForGui || this.machine?.mode !== 'laser' || !this.disarmCommand) return
-        this.$store.dispatch('printer/sendGcode', this.disarmCommand)
+    stopLaser(command: string) {
+        if (this.preview) this.$emit('preview-arm', false)
+        else this.$store.dispatch('printer/sendGcode', command)
     }
 
     label(mode: string | null): string {
@@ -251,3 +270,14 @@ export default class MachineModePanel extends BaseMixin {
     }
 }
 </script>
+
+<style scoped>
+.mode-buttons {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.mode-buttons .v-btn {
+    padding: 0 4px;
+    font-size: 0.75rem;
+}
+</style>

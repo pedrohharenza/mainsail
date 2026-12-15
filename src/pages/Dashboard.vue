@@ -1,86 +1,27 @@
 <template>
-    <div>
-        <machine-mode-panel v-if="!hideModePanel && klipperReadyForGui && $store.state.printer.machine_mode" />
-        <v-row v-if="isMobile">
-            <v-col>
-                <status-panel />
-                <template v-for="component in mobileLayout">
-                    <component
-                        :is="extractPanelName(component.name)"
-                        :key="'dashboard-mobileLayout-' + component.name"
-                        :panel-id="extractPanelId(component.name)"></component>
-                </template>
-            </v-col>
-        </v-row>
-        <v-row v-else-if="isTablet">
-            <v-col class="col-6">
-                <status-panel />
-                <template v-for="component in tabletLayout1">
-                    <component
-                        :is="extractPanelName(component.name)"
-                        :key="'dashboard-tabletLayout1-' + component.name"
-                        :panel-id="extractPanelId(component.name)"></component>
-                </template>
-            </v-col>
-            <v-col class="col-6">
-                <template v-for="component in tabletLayout2">
-                    <component
-                        :is="extractPanelName(component.name)"
-                        :key="'dashboard-tabletLayout2-' + component.name"
-                        :panel-id="extractPanelId(component.name)"></component>
-                </template>
-            </v-col>
-        </v-row>
-        <v-row v-else-if="isDesktop">
-            <v-col class="col-5">
-                <status-panel />
-                <template v-for="component in desktopLayout1">
-                    <component
-                        :is="extractPanelName(component.name)"
-                        :key="'dashboard-desktopLayout1-' + component.name"
-                        :panel-id="extractPanelId(component.name)"></component>
-                </template>
-            </v-col>
-            <v-col class="col-7">
-                <template v-for="component in desktopLayout2">
-                    <component
-                        :is="extractPanelName(component.name)"
-                        :key="'dashboard-desktopLayout2-' + component.name"
-                        :panel-id="extractPanelId(component.name)"></component>
-                </template>
-            </v-col>
-        </v-row>
-        <v-row v-else-if="isWidescreen">
-            <v-col class="col-3">
-                <status-panel />
-                <template v-for="component in widescreenLayout1">
-                    <component
-                        :is="extractPanelName(component.name)"
-                        :key="'dashboard-desktopLayout1-' + component.name"
-                        :panel-id="extractPanelId(component.name)"></component>
-                </template>
-            </v-col>
-            <v-col class="col-5">
-                <template v-for="component in widescreenLayout2">
-                    <component
-                        :is="extractPanelName(component.name)"
-                        :key="'dashboard-desktopLayout2-' + component.name"
-                        :panel-id="extractPanelId(component.name)"></component>
-                </template>
-            </v-col>
-            <v-col class="col-4">
-                <template v-for="component in widescreenLayout3">
-                    <component
-                        :is="extractPanelName(component.name)"
-                        :key="'dashboard-desktopLayout3-' + component.name"
-                        :panel-id="extractPanelId(component.name)"></component>
-                </template>
-            </v-col>
-        </v-row>
-    </div>
+    <v-row>
+        <v-col v-for="(column, index) in columns" :key="viewport + index" :cols="column.width">
+            <template v-if="index === 0">
+                <machine-mode-panel
+                    v-if="klipperReadyForGui && $store.state.printer.machine_mode"
+                    :preview="preview"
+                    v-on="$listeners">
+                    <status-panel :inert="preview || null" />
+                </machine-mode-panel>
+                <status-panel v-else :inert="preview || null" />
+            </template>
+            <component
+                :is="extractPanelName(component.name)"
+                v-for="component in column.panels"
+                :key="component.name"
+                :inert="preview || null"
+                :panel-id="extractPanelId(component.name)" />
+        </v-col>
+    </v-row>
 </template>
 
 <script lang="ts">
+import type { GuiStateLayoutoption } from '@/store/gui/types'
 import Component from 'vue-class-component'
 import { Mixins, Prop } from 'vue-property-decorator'
 import AfcPanel from '@/components/panels/AfcPanel.vue'
@@ -124,38 +65,14 @@ import WebcamPanel from '@/components/panels/WebcamPanel.vue'
     },
 })
 export default class PageDashboard extends Mixins(DashboardMixin) {
-    @Prop({ type: Boolean, default: false }) readonly hideModePanel!: boolean
+    @Prop({ type: Boolean, default: false }) readonly preview!: boolean
 
-    get mobileLayout() {
-        return this.$store.getters['gui/getPanels']('mobile', 0, true)
-    }
-
-    get tabletLayout1() {
-        return this.$store.getters['gui/getPanels']('tablet', 1, true)
-    }
-
-    get tabletLayout2() {
-        return this.$store.getters['gui/getPanels']('tablet', 2, true)
-    }
-
-    get desktopLayout1() {
-        return this.$store.getters['gui/getPanels']('desktop', 1, true)
-    }
-
-    get desktopLayout2() {
-        return this.$store.getters['gui/getPanels']('desktop', 2, true)
-    }
-
-    get widescreenLayout1() {
-        return this.$store.getters['gui/getPanels']('widescreen', 1, true)
-    }
-
-    get widescreenLayout2() {
-        return this.$store.getters['gui/getPanels']('widescreen', 2, true)
-    }
-
-    get widescreenLayout3() {
-        return this.$store.getters['gui/getPanels']('widescreen', 3, true)
+    get columns(): { width: number; panels: GuiStateLayoutoption[] }[] {
+        const widths = { mobile: [12], tablet: [6, 6], desktop: [5, 7], widescreen: [3, 5, 4] }
+        return widths[this.viewport].map((width, index) => ({
+            width,
+            panels: this.$store.getters['gui/getPanels'](this.viewport, this.isMobile ? 0 : index + 1, true),
+        }))
     }
 
     extractPanelName(name: string) {

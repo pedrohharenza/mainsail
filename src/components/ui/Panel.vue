@@ -22,7 +22,7 @@
                 <div v-if="expand || !hideButtonsOnCollapse" class="d-flex align-center">
                     <slot name="buttons" />
                 </div>
-                <v-btn v-if="collapsible" icon class="btn-collapsible" :ripple="true" @click="expand = !expand">
+                <v-btn v-if="collapsible" icon class="btn-collapsible mr-0" :ripple="true" @click="expand = !expand">
                     <v-icon :class="expand ? '' : 'icon-rotate-90'">{{ mdiChevronDown }}</v-icon>
                 </v-btn>
             </v-toolbar-items>
@@ -57,12 +57,19 @@ export default class Panel extends Mixins(BaseMixin) {
     @Prop({ default: false }) declare readonly loading: boolean
     @Prop({ default: true }) declare readonly marginBottom: boolean
     @Prop({ default: false }) declare readonly hideButtonsOnCollapse: boolean
+    @Prop({ type: Boolean, default: false }) declare readonly localExpand: boolean
+    locallyExpanded = true
 
     get expand() {
+        if (this.localExpand) return this.locallyExpanded
         return this.$store.getters['gui/getPanelExpand'](this.cardClass, this.viewport)
     }
 
     set expand(newVal) {
+        if (this.localExpand) {
+            this.locallyExpanded = newVal
+            return
+        }
         this.$store.dispatch('gui/saveExpandPanel', { name: this.cardClass, value: newVal, viewport: this.viewport })
     }
 
