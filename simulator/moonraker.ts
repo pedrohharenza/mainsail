@@ -15,10 +15,15 @@ const samples = new Map([
             ...square.slice(1).map((line, i) => line + ' E' + (i + 5) * 4),
         ],
     ],
-    ['laser-outline.gcode', ['G90', 'G0 X60 Y60 F3000', 'M4 S500', ...square.slice(1), 'M5']],
+    ['laser-outline.gcode', ['; MACHINE_MODE: LASER', 'G90', 'G0 X60 Y60 F3000', 'M4 S500', ...square.slice(1), 'M5']],
     [
         'cnc-holes.gcode',
-        ['G90', 'G1 Z10 F1500', ...square.slice(0, 4).flatMap((line) => [line, 'G1 Z2 F300', 'G1 Z10 F1500'])],
+        [
+            '; MACHINE_MODE: CNC',
+            'G90',
+            'G1 Z10 F1500',
+            ...square.slice(0, 4).flatMap((line) => [line, 'G1 Z2 F300', 'G1 Z10 F1500']),
+        ],
     ],
 ])
 export const files = new Map([...samples].map(([filename, lines]) => [filename, lines.join('\n') + '\n']))

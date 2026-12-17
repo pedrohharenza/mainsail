@@ -147,6 +147,14 @@ function simulator(): Plugin {
                     return res.end('File not found.')
                 }
                 res.setHeader('Content-Type', 'text/plain')
+                const prefix = req.headers.range?.match(/^bytes=0-(\d+)$/)
+                if (prefix) {
+                    const content = Buffer.from(body)
+                    const end = Math.min(Number(prefix[1]), content.length - 1)
+                    res.statusCode = 206
+                    res.setHeader('Content-Range', `bytes 0-${end}/${content.length}`)
+                    return res.end(content.subarray(0, end + 1))
+                }
                 res.end(body)
             })
         },

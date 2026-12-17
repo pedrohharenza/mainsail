@@ -1,5 +1,24 @@
 <template>
     <v-icon v-if="item.isDirectory">{{ mdiFolder }}</v-icon>
+    <svg
+        v-else-if="fileMode"
+        :data-file-mode="fileMode"
+        :aria-label="modeLabel"
+        role="img"
+        width="32"
+        height="32"
+        viewBox="0 0 32 32"
+        class="d-block mx-auto">
+        <title>{{ modeLabel }}</title>
+        <rect width="32" height="32" rx="6" :fill="modeColor" />
+        <g fill="white">
+            <path d="M8 5h16v5H8zM10 11.5h12l-3 4h-6z" />
+            <g v-if="fileMode === 'laser'" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round">
+                <path d="M16 17v6m-9 3h18M8 20l4 3m12-3-4 3M11 17.5l2 2m8-2-2 2" />
+            </g>
+            <path v-else d="M13 17h6v2l-6 2.5zm0 6 6-2.5V23l-6 2.5zm1 3.7 5-2.1v1.2L16 28z" />
+        </g>
+    </svg>
     <v-tooltip
         v-else-if="smallThumbnailUrl"
         top
@@ -31,11 +50,18 @@
     <v-icon v-else>{{ mdiFile }}</v-icon>
 </template>
 <script lang="ts">
-import { Component, Mixins, Prop } from 'vue-property-decorator'
+import { Component, Mixins, Prop, Watch } from 'vue-property-decorator'
 import BaseMixin from '@/components/mixins/base'
 import { FileStateGcodefile } from '@/store/files/types'
 import { mdiFile, mdiFolder } from '@mdi/js'
-import { defaultBigThumbnailBackground, thumbnailBigMin, thumbnailSmallMax, thumbnailSmallMin } from '@/store/variables'
+import {
+    defaultBigThumbnailBackground,
+    modeColors,
+    thumbnailBigMin,
+    thumbnailSmallMax,
+    thumbnailSmallMin,
+} from '@/store/variables'
+import { getFileMachineMode, type FileMachineMode } from '@/store/files/machineMode'
 import { escapePath } from '@/plugins/helpers'
 import { ServerJobQueueStateJob } from '@/store/server/jobQueue/types'
 import type { GcodeThumbnail } from '@/types/moonraker/FileManagerRPC'
@@ -46,6 +72,32 @@ export default class GcodefilesThumbnail extends Mixins(BaseMixin) {
     mdiFolder = mdiFolder
 
     @Prop({ type: Object }) declare readonly item: FileStateGcodefile | ServerJobQueueStateJob
+
+    fileMode: FileMachineMode | null = null
+
+    get modeLabel() {
+        return this.$t(this.fileMode === 'laser' ? 'MachineMode.Laser' : 'MachineMode.Cnc')
+    }
+
+    get modeColor() {
+        return this.fileMode && modeColors.get(this.fileMode)
+    }
+
+    get headerSource() {
+        const file = this.file
+        if (!file || file.isDirectory || !file.size || /\.ufp$/i.test(file.full_filename)) return null
+        const url = this.apiUrl + '/server/files/gcodes/' + escapePath(file.full_filename)
+        return { url, modified: this.fileTimestamp, size: file.size }
+    }
+
+    @Watch('headerSource', { immediate: true })
+    async updateFileMode() {
+        const source = this.headerSource
+        this.fileMode = null
+        if (!source) return
+        const mode = await getFileMachineMode(source.url, source.modified, source.size)
+        if (source === this.headerSource) this.fileMode = mode
+    }
 
     get bigThumbnailBackground() {
         return this.$store.state.gui.uiSettings.bigThumbnailBackground ?? defaultBigThumbnailBackground

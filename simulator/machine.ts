@@ -220,7 +220,7 @@ export class Machine {
         while (!this.move && this.queue.length) {
             const line = this.queue.shift()!
             try {
-                this.execute(line)
+                if (!line.trimStart().startsWith(';')) this.execute(line)
             } catch (error) {
                 this.queue = []
                 this.restoreMove()

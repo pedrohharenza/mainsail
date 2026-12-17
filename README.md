@@ -62,6 +62,9 @@ Select a mode on the dashboard and confirm the change. Click the matching sample
 Try jogging the toolhead, sending `M114` from the console, pausing a job, or opening **G-Code Viewer → Current File**.
 The sidebar uses the existing viewer in all modes. CNC support here simulates motion only.
 
+To show a red laser or green drill icon in the file list, put `; MACHINE_MODE: LASER` or `; MACHINE_MODE: CNC`
+in the first line of your G-code. This label only controls the icon. Untagged files keep their usual thumbnails.
+
 In Laser mode, select an uploaded file from **Live position** or choose **View 2D** in a file's context menu.
 The preview follows the active laser job automatically. The simulator accepts preview uploads up to 10 MiB in
 the G-Code Files root. These files stay in memory until the server restarts. Only built-in samples can run jobs.
