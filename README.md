@@ -51,13 +51,18 @@ After installing dependencies, run `npm run simulate` and open [127.0.0.1:8081](
 Look for the **Simulation** badge in the top bar. The normal Mainsail app connects to a virtual machine
 over WebSocket on the same local port. The simulator has no hardware connection.
 
-Select a mode on the dashboard and confirm the change. Click the matching sample file and select **Print**.
+Select a mode on the dashboard and confirm the change. In Laser mode, click **Arm simulation** first.
+Click the matching sample file and select **Print** within 60 seconds of arming.
 
 | Mode         | Sample                 |
 | ------------ | ---------------------- |
 | Printer      | `printer-square.gcode` |
 | Laser        | `laser-outline.gcode`  |
 | CNC drilling | `cnc-holes.gcode`      |
+
+During a laser job, the cyan cross follows each preview segment and the yellow toolhead stays in place.
+Pausing disarms the simulation. Click **Arm simulation** again and then **Resume** to finish the interrupted segment.
+Completion, cancellation and **Stop laser** disarm the preview. The simulator only models virtual laser previews.
 
 Try jogging the toolhead, sending `M114` from the console, pausing a job, or opening **G-Code Viewer → Current File**.
 The sidebar uses the existing viewer in all modes. CNC support here simulates motion only.

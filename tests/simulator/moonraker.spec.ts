@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Moonraker, files } from '../../simulator/moonraker'
+import { parseLaserPath, simulatedSegment } from '../../src/components/panels/laserPath'
 
 function setup() {
     const notify = vi.fn()
@@ -87,9 +88,89 @@ describe('Moonraker simulator', () => {
         expect(status.toolhead.position[2]).toBe(5.1)
     })
 
+    it('requires arming and resumes the unfinished part of the same preview segment', () => {
+        const { api, script, status } = setup()
+        const filename = 'laser-outline.gcode'
+        const start = () => api.request('printer.print.start', { filename })
+        script('SET_MACHINE_MODE MODE=laser')
+        expect(start).toThrow('Arm simulation')
+        expect(status.print_stats.state).toBe('standby')
+        script('LASER_ARM')
+        api.tick(59)
+        start()
+        for (let i = 0; i < 25; i++) api.tick(0.1)
+        const laser = status.laser
+        expect(laser).toMatchObject({
+            file_state: 'running',
+            state: 'active',
+            source: 'file',
+            armed: true,
+            move_count: 2,
+            preview_position: [160, 60],
+        })
+        expect(laser.simulated_power).toBeCloseTo(0.5)
+        script('PAUSE')
+        const remaining = laser.preview_resume_remaining!
+        expect(remaining).toBeGreaterThan(0)
+        expect(remaining).toBeLessThan(laser.last_move!.duration)
+        expect(laser).toMatchObject({
+            file_state: 'paused',
+            state: 'idle',
+            source: null,
+            armed: false,
+            moving: false,
+            simulated_power: 0,
+        })
+        expect(() => script('RESUME')).toThrow('Arm simulation')
+        script('ARM_LASER')
+        api.tick(61)
+        expect(() => api.request('printer.print.resume')).toThrow('Arm simulation')
+        expect(laser.preview_resume_remaining).toBe(remaining)
+        script('ARM_LASER')
+        script('RESUME')
+        const path = parseLaserPath(files.get(filename)!)
+        if ('error' in path) throw Error(path.error)
+        expect(simulatedSegment(path, laser)).toMatchObject({ count: 2, seconds: remaining, toX: 160, toY: 60 })
+        api.tick(remaining)
+        expect(simulatedSegment(path, laser)).toMatchObject({ count: 3, x: 160, y: 60, toX: 160, toY: 160 })
+        script('LASER_OFF')
+        expect(laser).toMatchObject({ file_state: 'cancelled', armed: false, moving: false, simulated_power: 0 })
+        expect(status.print_stats.state).toBe('cancelled')
+    })
+
+    it('visits every laser outline corner without moving the toolhead', () => {
+        const { api, script, status } = setup()
+        const filename = 'laser-outline.gcode'
+        script('SET_MACHINE_MODE MODE=laser')
+        script('ARM_LASER')
+        api.request('printer.print.start', { filename })
+        const points: number[][] = []
+        for (let i = 0; i < 150; i++) {
+            api.tick(0.1)
+            if (status.laser.move_count > points.length) points.push(status.laser.preview_position)
+            expect(status.motion_report.live_position).toEqual([110, 110, 5, 0])
+            expect(status.toolhead.position).toEqual([110, 110, 5, 0])
+        }
+        expect(points).toEqual([
+            [60, 60],
+            [160, 60],
+            [160, 160],
+            [60, 160],
+            [60, 60],
+        ])
+        expect(status.laser).toMatchObject({
+            file_state: 'complete',
+            armed: false,
+            state: 'idle',
+            source: null,
+            simulated_power: 0,
+        })
+    })
+
     it.each([...files.keys()])('executes, pauses and completes %s', (filename) => {
         const { api, script, status, notify } = setup()
         script('SET_MACHINE_MODE MODE=' + filename.split('-')[0])
+        if (status.machine_mode.mode === 'laser') script('ARM_LASER')
         api.request('printer.print.start', { filename })
         for (let i = 0; i < 10; i++) api.tick(0.1)
         expect(status.virtual_sdcard.progress).toBeGreaterThan(0)
@@ -98,6 +179,7 @@ describe('Moonraker simulator', () => {
         const position = [...status.toolhead.position]
         api.tick(1)
         expect(status.toolhead.position).toEqual(position)
+        if (status.machine_mode.mode === 'laser') script('ARM_LASER')
         api.request('printer.print.resume')
         for (let i = 0; i < 600; i++) api.tick(0.1)
         expect(status.print_stats.state).toBe('complete')

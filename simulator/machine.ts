@@ -1,3 +1,5 @@
+import { LaserPreview } from './laserPreview.ts'
+
 const settings = {
     virtual_sdcard: { path: '/simulator/gcodes' },
     pause_resume: {},
@@ -23,6 +25,7 @@ const initialPosition = [110, 110, 5, 0]
 const axes = 'XYZE'
 
 export class Machine {
+    private readonly preview = new LaserPreview(settings.printer)
     status = {
         configfile: { settings, config: settings, warnings: [], save_config_pending: false },
         gcode: { commands: Object.fromEntries(commands.split(' ').map((k) => [k, {}])) },
@@ -34,15 +37,7 @@ export class Machine {
             laser_z_offset: 0,
             z_origin: initialPosition[2],
         },
-        laser: {
-            state: 'idle',
-            simulation: true,
-            armed: false,
-            moving: false,
-            fault: null,
-            simulated_power: 0,
-            pwm_duty: 0,
-        },
+        laser: this.preview.status,
         print_stats: {
             state: 'standby',
             filename: '',
@@ -113,8 +108,7 @@ export class Machine {
     }
     private queue: string[] = []
     private move?: { target: number[]; speed: number; bytes: number }
-    private armTime = 0
-    private samplePower = 0
+    private previewBytes = 0
     private printerZHomed = true
     private savedMove?: { absolute_coordinates: boolean; speed: number }
 
@@ -123,7 +117,8 @@ export class Machine {
     }
 
     start(filename: string, body: string) {
-        if (this.running || this.move || this.queue.length || this.status.laser.armed) throw Error('Machine busy')
+        if (this.running || this.move || this.queue.length) throw Error('Machine busy')
+        if (this.status.machine_mode.mode === 'laser') this.preview.begin()
         this.status.print_stats = {
             state: 'printing',
             filename,
@@ -143,26 +138,31 @@ export class Machine {
         const s = this.status
         if (!this.running) throw Error('No active job')
         if (action === 'pause' || action === 'resume') {
+            if (s.pause_resume.is_paused === (action === 'pause')) return
+            if (s.machine_mode.mode === 'laser') {
+                if (action === 'pause') this.preview.pause()
+                else this.preview.begin(true)
+            }
             s.pause_resume.is_paused = action === 'pause'
             s.print_stats.state = action === 'pause' ? 'paused' : 'printing'
             s.virtual_sdcard.is_active = action === 'resume'
             return
         }
-        this.stop()
+        this.stop(action === 'complete')
         s.print_stats.state = action === 'cancel' ? 'cancelled' : 'complete'
         if (action === 'complete') s.display_status.progress = s.virtual_sdcard.progress = 1
     }
 
-    stop() {
+    stop(complete = false) {
         const s = this.status
         this.queue = []
         this.move = undefined
         s.motion_report.live_velocity = 0
         s.motion_report.live_extruder_velocity = 0
-        s.laser.state = 'idle'
-        this.samplePower = 0
-        s.laser.armed = s.laser.moving = s.pause_resume.is_paused = s.virtual_sdcard.is_active = false
-        s.laser.simulated_power = s.heater_bed.target = s.extruder.target = s.fan.speed = 0
+        this.preview.stop(complete)
+        this.previewBytes = 0
+        s.pause_resume.is_paused = s.virtual_sdcard.is_active = false
+        s.heater_bed.target = s.extruder.target = s.fan.speed = 0
         s.idle_timeout.state = 'Ready'
         if (this.running) s.print_stats.state = 'cancelled'
     }
@@ -176,10 +176,16 @@ export class Machine {
         const action = lines[0]
         if (action === 'PAUSE' || action === 'RESUME' || action === 'CANCEL_PRINT')
             return this.job(action.split('_')[0].toLowerCase())
-        if (action === 'LASER_OFF' || action === 'DISARM_LASER') {
-            this.status.laser.armed = false
-            this.status.laser.state = 'idle'
-            if (this.running && this.status.machine_mode.mode === 'laser') this.job('cancel')
+        if (action === 'LASER_OFF' || action === 'DISARM_LASER' || action === 'LASER_DISARM') {
+            if (this.status.laser.file_state === 'running') this.job('cancel')
+            else this.preview.disarm()
+            return
+        }
+        if (action === 'ARM_LASER' || action === 'LASER_ARM') {
+            if (this.status.machine_mode.mode !== 'laser') throw Error('Select laser mode')
+            if (lines.length !== 1 || this.move || (this.queue.length && !this.status.pause_resume.is_paused))
+                throw Error('Machine busy')
+            this.preview.arm()
             return
         }
         if (action === 'M114')
@@ -187,6 +193,7 @@ export class Machine {
                 .split('')
                 .map((a, i) => a + ':' + this.status.toolhead.position[i].toFixed(2))
                 .join(' ')
+        if (this.status.laser.armed) throw Error('Disarm the laser before manual commands')
         for (const line of lines) {
             const command = line.split(/\s/)[0]
             if (
@@ -217,6 +224,22 @@ export class Machine {
     }
 
     private advance() {
+        if (this.running && this.status.machine_mode.mode === 'laser') {
+            if (this.status.laser.moving) return
+            if (this.previewBytes) this.finishLine(this.previewBytes)
+            this.previewBytes = 0
+            while (this.queue.length) {
+                const line = this.queue.shift()!
+                if (!line.startsWith(';')) this.preview.process(line)
+                if (this.status.laser.moving) {
+                    this.previewBytes = line.length + 1
+                    return
+                }
+                this.finishLine(line.length + 1)
+            }
+            this.job('complete')
+            return
+        }
         while (!this.move && this.queue.length) {
             const line = this.queue.shift()!
             try {
@@ -254,12 +277,6 @@ export class Machine {
         const s = this.status
         const { gcode_move: g, toolhead: t, machine_mode: mode } = s
         switch (command) {
-            case 'M4':
-                this.samplePower = number('S') / 1000
-                break
-            case 'M5':
-                this.samplePower = 0
-                break
             case 'SDCARD_RESET_FILE':
                 s.print_stats = {
                     ...s.print_stats,
@@ -328,12 +345,6 @@ export class Machine {
                 s.extruder.target = s.heater_bed.target = 0
                 break
             }
-            case 'ARM_LASER':
-                if (mode.mode !== 'laser') throw Error('Select laser mode')
-                s.laser.armed = true
-                s.laser.state = 'armed'
-                this.armTime = 60
-                break
             case 'LASER_FOCUS': {
                 const offset = Number((mode.laser_z_offset + number('Z=')).toFixed(3))
                 if (mode.mode !== 'laser' || Math.abs(offset) > 5) throw Error('Invalid focus offset')
@@ -377,10 +388,7 @@ export class Machine {
 
     tick(dt: number) {
         const s = this.status
-        if (s.laser.armed && (this.armTime -= dt) <= 0) {
-            s.laser.armed = false
-            s.laser.state = 'idle'
-        }
+        this.preview.tick(dt)
         for (const h of [s.heater_bed, s.extruder]) {
             const diff = Math.max(24, h.target) - h.temperature
             h.power = diff > 0 ? 1 : h.target > 0 ? 0.3 : 0
@@ -391,8 +399,6 @@ export class Machine {
         if (s.pause_resume.is_paused) {
             s.motion_report.live_velocity = 0
             s.motion_report.live_extruder_velocity = 0
-            s.laser.simulated_power = 0
-            s.laser.moving = false
             return
         }
         if (this.running) s.print_stats.print_duration += dt
@@ -417,7 +423,5 @@ export class Machine {
             }
         }
         this.advance()
-        s.laser.moving = s.machine_mode.mode === 'laser' && !!this.move
-        s.laser.simulated_power = s.laser.moving && this.running ? this.samplePower : 0
     }
 }
