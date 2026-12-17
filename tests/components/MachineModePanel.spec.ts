@@ -74,7 +74,7 @@ describe('MachineModePanel', () => {
     afterEach(() => vm.$destroy())
 
     function focus(distance: string) {
-        return Array.from(vm.$el.querySelectorAll('.laser-control-panel button')).find(
+        return Array.from(vm.$el.querySelectorAll('.laser-xy-panel .laser-focus button')).find(
             (el) => el.textContent?.trim() === distance
         ) as HTMLButtonElement | undefined
     }
@@ -197,6 +197,46 @@ describe('MachineModePanel', () => {
         await Vue.nextTick()
         focus(distance)!.click()
         expect(send).toHaveBeenCalledWith(macro)
+    })
+
+    it('jogs Z in fine steps and enforces both ends of travel', async () => {
+        const { machine, send } = mount()
+        machine.mode = 'laser'
+        machine.laser_z_offset = -2
+        await Vue.nextTick()
+        expect(focus('-0.05')?.disabled).toBe(true)
+        expect(vm.$el.querySelector('.laser-focus')?.textContent).toContain('-2.000 mm')
+        machine.laser_z_offset = 2
+        await Vue.nextTick()
+        expect(focus('+0.05')?.disabled).toBe(true)
+        focus('-0.05')!.click()
+        expect(send).toHaveBeenCalledWith('LASER_FOCUS Z=-0.05')
+    })
+
+    it('explains disabled focus and never sends a standard Z move', async () => {
+        const { machine, gcode, send } = mount()
+        machine.mode = 'laser'
+        machine.laser_z_mode = 'disabled'
+        await Vue.nextTick()
+        expect(vm.$el.textContent).toContain(i18n.t('MachineMode.FocusDisabled'))
+        machine.laser_z_mode = 'relative'
+        gcode.commands = {}
+        await Vue.nextTick()
+        expect(vm.$el.textContent).toContain(i18n.t('MachineMode.FocusUnavailable'))
+        expect(focus('+1')).toBeUndefined()
+        expect(send).not.toHaveBeenCalled()
+    })
+
+    it('locks focus while laser file state is pausing or paused', async () => {
+        const { machine, laser, send } = mount()
+        machine.mode = 'laser'
+        for (const state of ['pausing', 'paused']) {
+            Vue.set(laser, 'file_state', state)
+            await Vue.nextTick()
+            expect(focus('+0.05')?.disabled).toBe(true)
+            focus('+0.05')!.click()
+        }
+        expect(send).not.toHaveBeenCalled()
     })
 
     it('uses relative focus within the configured travel and waits for the reported offset', async () => {

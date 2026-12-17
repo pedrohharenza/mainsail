@@ -77,6 +77,7 @@
                 </v-btn>
             </div>
         </v-container>
+        <slot name="focus" />
     </panel>
 </template>
 

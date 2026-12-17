@@ -50,7 +50,44 @@
             :preview="preview"
             :ready="laserReady"
             @command="sendMovement"
-            @preview-position="previewPosition" />
+            @preview-position="previewPosition">
+            <template #focus>
+                <v-container v-if="laser" class="laser-focus pt-0">
+                    <v-divider class="mb-3" />
+                    <div class="d-flex align-center justify-space-between flex-wrap">
+                        <strong>{{ $t('MachineMode.Focus') }}</strong>
+                        <strong v-if="focusAvailable" class="text--primary">
+                            {{ machine.laser_z_offset > 0 ? '+' : '' }}{{ machine.laser_z_offset.toFixed(3) }} mm
+                        </strong>
+                    </div>
+                    <template v-if="focusAvailable">
+                        <div class="text-caption text--secondary mb-2">
+                            {{ $t('MachineMode.FocusRange', { limit: focusLimit }) }}
+                        </div>
+                        <div class="focus-steps" role="group" :aria-label="$t('MachineMode.FocusZ')">
+                            <v-btn
+                                v-for="step in focusSteps"
+                                :key="step.distance"
+                                depressed
+                                :aria-label="$t('MachineMode.Jog', { axis: 'Z', distance: step.distance })"
+                                :disabled="!focusReady || !step.inRange"
+                                @click="sendLaserCommand(step.command)">
+                                {{ step.distance > 0 ? '+' : '' }}{{ step.distance }}
+                            </v-btn>
+                        </div>
+                    </template>
+                    <div v-else class="text-caption text--secondary">
+                        {{
+                            $t(
+                                machine.laser_z_mode === 'disabled'
+                                    ? 'MachineMode.FocusDisabled'
+                                    : 'MachineMode.FocusUnavailable'
+                            )
+                        }}
+                    </div>
+                </v-container>
+            </template>
+        </laser-xy-control>
         <panel
             v-if="machine && machine.mode === 'laser'"
             :icon="mdiLaserPointer"
@@ -94,29 +131,6 @@
                         </v-btn>
                     </v-col>
                 </v-row>
-                <template v-if="machine.laser_z_mode === 'relative'">
-                    <v-divider class="my-4" />
-                    <div class="d-flex align-center justify-space-between">
-                        <span>{{ $t('MachineMode.Focus') }}</span>
-                        <strong class="text--primary">{{ machine.laser_z_offset.toFixed(3) }} mm</strong>
-                    </div>
-                    <v-row
-                        v-if="focusSteps.length"
-                        dense
-                        class="mt-1"
-                        role="group"
-                        :aria-label="$t('MachineMode.FocusZ')">
-                        <v-col v-for="step in focusSteps" :key="step.distance">
-                            <v-btn
-                                block
-                                small
-                                :disabled="!laserReady || !step.inRange"
-                                @click="sendLaserCommand(step.command)">
-                                {{ step.distance > 0 ? '+' : '' }}{{ step.distance }}
-                            </v-btn>
-                        </v-col>
-                    </v-row>
-                </template>
                 <div v-if="preview && laser.armed" class="mt-3 text-caption">{{ $t('MachineMode.PreviewArmed') }}</div>
             </v-card-text>
             <v-card-text v-else>{{ $t('MachineMode.Missing') }}</v-card-text>
@@ -221,18 +235,42 @@ export default class MachineModePanel extends BaseMixin {
         )
     }
 
+    get focusLimit(): number {
+        return Number(this.$store.state.printer.configfile?.settings?.machine_mode?.laser_z_max_travel ?? 5)
+    }
+
+    get focusAvailable(): boolean {
+        return (
+            this.focusSteps.length > 0 &&
+            Number.isFinite(this.machine?.laser_z_offset) &&
+            Number.isFinite(this.focusLimit) &&
+            this.focusLimit > 0
+        )
+    }
+
+    get focusReady(): boolean {
+        return (
+            this.focusAvailable &&
+            this.laserReady &&
+            !['running', 'paused', 'pausing'].includes(this.laser?.file_state ?? '')
+        )
+    }
+
     get focusSteps(): { distance: number; command: string; inRange: boolean }[] {
         if (this.machine?.mode !== 'laser' || this.machine.laser_z_mode !== 'relative') return []
         const offset = this.machine.laser_z_offset
-        const limit = Number(this.$store.state.printer.configfile?.settings?.machine_mode?.laser_z_max_travel ?? 5)
+        const limit = this.focusLimit
         return [
             { distance: -1, macro: 'FOCUS_DOWN' },
             { distance: -0.1, macro: 'FOCUS_DOWN_FINE' },
+            { distance: -0.05 },
+            { distance: 0.05 },
             { distance: 0.1, macro: 'FOCUS_UP_FINE' },
             { distance: 1, macro: 'FOCUS_UP' },
         ].flatMap(({ distance, macro }) => {
-            if (!(macro in this.commands) && !('LASER_FOCUS' in this.commands)) return []
-            const command = macro in this.commands ? macro : `LASER_FOCUS Z=${distance}`
+            const useMacro = macro && macro in this.commands
+            if (!useMacro && !('LASER_FOCUS' in this.commands)) return []
+            const command = macro && useMacro ? macro : `LASER_FOCUS Z=${distance}`
             const inRange = Math.abs(distance) <= limit && Math.abs(offset + distance) <= limit
             return [{ distance, command, inRange }]
         })
@@ -241,7 +279,7 @@ export default class MachineModePanel extends BaseMixin {
     async sendLaserCommand(command: string) {
         if (command === this.armCommand ? !this.canArmSimulation : !this.laserReady) return
         const focus = this.focusSteps.find((step) => step.inRange && step.command === command)
-        if (command !== this.armCommand && !focus) return
+        if (command !== this.armCommand && (!focus || !this.focusReady)) return
         if (this.preview) {
             if (focus) this.$emit('preview-focus', focus.distance)
             else this.$emit('preview-arm', true)
@@ -317,6 +355,21 @@ export default class MachineModePanel extends BaseMixin {
 </script>
 
 <style scoped>
+.focus-steps {
+    display: flex;
+    gap: 4px;
+}
+.focus-steps .v-btn {
+    min-width: 0;
+    flex: 1 1 0;
+    padding: 0;
+    letter-spacing: normal;
+}
+@media (max-width: 380px) {
+    .focus-steps .v-btn {
+        font-size: 0.75rem;
+    }
+}
 .mode-buttons {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
