@@ -76,12 +76,12 @@
             </div>
             <div v-if="outside" class="text-center warning--text">{{ $t('LivePosition.Bounds') }}</div>
         </div>
-        <div v-if="view" class="pa-3">
+        <div v-if="view" class="plot-container pa-3">
             <svg
                 ref="plot"
                 class="plot"
-                :class="{ zoomed: zoom > 1, 'laser-plot': laserFilesEnabled }"
-                :viewBox="'0 0 400 ' + (view.bottom + 32)"
+                :class="{ zoomed: zoom > 1, 'laser-plot': mode === 'laser' }"
+                :viewBox="'0 0 400 ' + (view.bottom + 22)"
                 role="img"
                 :aria-label="$t('LivePosition.Headline')"
                 @pointerdown="beginPan"
@@ -101,14 +101,18 @@
                     :key="'x' + tick.value"
                     :transform="'translate(' + view.x(tick.value) + ' 0)'">
                     <line :y1="view.top" :y2="view.bottom" :class="{ major: tick.major }" />
-                    <text v-if="tick.major" :y="view.bottom + 18" text-anchor="middle">{{ tick.value }}</text>
+                    <text v-if="tick.major" class="axis-label" :y="view.bottom + 14" text-anchor="middle">
+                        {{ tick.value }}
+                    </text>
                 </g>
                 <g
                     v-for="tick in yTicks"
                     :key="'y' + tick.value"
                     :transform="'translate(0 ' + view.y(tick.value) + ')'">
                     <line :x1="view.left" :x2="view.left + view.width" :class="{ major: tick.major }" />
-                    <text v-if="tick.major" :x="view.left - 9" y="4" text-anchor="end">{{ tick.value }}</text>
+                    <text v-if="tick.major" class="axis-label" :x="view.left - 5" y="0.35em" text-anchor="end">
+                        {{ tick.value }}
+                    </text>
                 </g>
                 <svg
                     v-if="path"
@@ -172,7 +176,7 @@
                     }"
                     :style="{ transform: 'translate(' + marker.x + 'px,' + marker.y + 'px)' }">
                     <template v-if="mode === 'laser'">
-                        <path :d="crossPath" stroke="#ffeb3b" stroke-width="2" />
+                        <path :d="crossPath" stroke="#ffeb3b" stroke-width="1.5" vector-effect="non-scaling-stroke" />
                         <circle
                             v-if="$store.state.printer.laser?.source === 'aim'"
                             r="6"
@@ -526,8 +530,11 @@ export default class LivePositionPanel extends BaseMixin {
 .start-engraving {
     flex: 1 0 auto;
 }
+.plot-container {
+    container-type: inline-size;
+}
 .plot.laser-plot {
-    max-width: 760px;
+    max-width: 1050px;
 }
 .plot {
     display: block;
@@ -556,6 +563,19 @@ text {
     fill: currentColor;
     opacity: 0.8;
     font-size: 12px;
+}
+.axis-label {
+    font-size: 8px;
+}
+@container (max-width: 520px) {
+    .axis-label {
+        font-size: 10px;
+    }
+}
+@container (max-width: 380px) {
+    .axis-label {
+        font-size: 11px;
+    }
 }
 .simulation-cross,
 .simulation-marker {

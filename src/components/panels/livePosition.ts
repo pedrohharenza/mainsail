@@ -15,10 +15,11 @@ type Area = NonNullable<ReturnType<typeof workArea>>
 
 // Keep the same scale on both axes. Machine Y increases upwards, SVG Y downwards.
 export function viewport(area: Area, zoom: number, center: Point) {
-    const scale = 320 / Math.max(area.width, area.height)
+    // Reserve 38 units for Y labels and 18 for the rightmost X label.
+    const scale = 344 / Math.max(area.width, area.height)
     const width = area.width * scale
     const height = area.height * scale
-    const left = (400 - width) / 2 + 12
+    const left = 38 + (344 - width) / 2
     const top = 16
     const bottom = top + height
     const start = (min: number, span: number, focus: number) =>

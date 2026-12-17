@@ -109,6 +109,17 @@ export default class PageDashboard extends Mixins(DashboardMixin) {
 </script>
 
 <style scoped>
+@media (min-width: 768px) {
+    .laser-stack {
+        display: grid;
+        grid-template-columns: min(50%, clamp(370px, 35%, 440px)) minmax(0, 1fr);
+    }
+    .laser-stack > .dashboard-column-0,
+    .laser-stack > .dashboard-column-1 {
+        max-width: none;
+        min-width: 0;
+    }
+}
 .laser-stack ::v-deep .machine-panels {
     display: flex;
     flex-direction: column;
@@ -118,7 +129,7 @@ export default class PageDashboard extends Mixins(DashboardMixin) {
 }
 .laser-wide {
     display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 5fr) minmax(0, 3.5fr);
+    grid-template-columns: minmax(380px, 1fr) minmax(0, 2.3fr) minmax(400px, 1fr);
     grid-template-rows: max-content max-content auto auto 1fr;
     column-gap: 24px;
     padding: 12px;
