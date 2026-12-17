@@ -131,7 +131,47 @@
                         </v-btn>
                     </v-col>
                 </v-row>
+                <v-btn
+                    v-if="!confirmMotion"
+                    block
+                    small
+                    class="mt-3"
+                    color="warning"
+                    :disabled="!!motionBlock"
+                    @click="confirmMotion = true">
+                    <v-icon small left>{{ mdiLaserPointer }}</v-icon>
+                    {{ $t('MachineMode.ArmLaser') }}
+                </v-btn>
+                <v-alert v-else outlined type="warning" class="mt-3 mb-0">
+                    {{ $t(isSimulator ? 'MachineMode.VirtualWarning' : 'MachineMode.MotionWarning') }}
+                    <div class="mt-2 d-flex flex-wrap">
+                        <v-btn small text class="ma-1" @click="confirmMotion = false">
+                            {{ $t('MachineMode.Dismiss') }}
+                        </v-btn>
+                        <v-btn small color="warning" class="ma-1" :disabled="!!motionBlock" @click="armMotion">
+                            {{ $t('MachineMode.ConfirmMotion') }}
+                        </v-btn>
+                    </div>
+                </v-alert>
+                <div v-if="laser.motion_armed" class="mt-2 font-weight-bold warning--text" role="status">
+                    {{ $t(isSimulator ? 'MachineMode.VirtualArmed' : 'MachineMode.MotionArmed') }}
+                </div>
+                <div v-else-if="motionBlock && !laser.armed" class="mt-2 text-caption text--secondary">
+                    {{ $t('MachineMode.' + motionBlock) }}
+                </div>
                 <div v-if="preview && laser.armed" class="mt-3 text-caption">{{ $t('MachineMode.PreviewArmed') }}</div>
+                <template v-if="isSimulator && !preview && laser.simulator_config">
+                    <div v-if="laser.motion_armed" class="text-caption">
+                        {{ $t(laser.continuous_motion ? 'MachineMode.VirtualContinuous' : 'MachineMode.VirtualStops') }}
+                        · PWM {{ ((laser.pwm_pulse_time || 0) * 1000000).toFixed(1) }} µs
+                        <div>
+                            {{ $t('MachineMode.VirtualEntry') }} {{ (laser.entry_speed || 0).toFixed(1) }} mm/s ·
+                            {{ $t('MachineMode.VirtualSpeed') }}
+                            {{ ($store.state.printer.motion_report?.live_velocity || 0).toFixed(1) }} mm/s
+                        </div>
+                    </div>
+                    <virtual-laser-settings :config="laser.simulator_config" :disabled="!laserReady || confirmMotion" />
+                </template>
             </v-card-text>
             <v-card-text v-else>{{ $t('MachineMode.Missing') }}</v-card-text>
         </panel>
@@ -143,10 +183,11 @@ import { Component, Prop, Watch } from 'vue-property-decorator'
 import { mdiPrinter3dNozzle, mdiLaserPointer, mdiCogOutline, mdiStopCircle } from '@mdi/js'
 import Panel from '@/components/ui/Panel.vue'
 import LaserXyControl from '@/components/panels/ToolheadControls/LaserXyControl.vue'
+import VirtualLaserSettings from './VirtualLaserSettings.vue'
 import BaseMixin from '@/components/mixins/base'
 import type { PrinterState } from '@/store/printer/types'
 
-@Component({ components: { Panel, LaserXyControl } })
+@Component({ components: { Panel, LaserXyControl, VirtualLaserSettings } })
 export default class MachineModePanel extends BaseMixin {
     @Prop({ type: Boolean, default: false }) readonly preview!: boolean
 
@@ -166,6 +207,7 @@ export default class MachineModePanel extends BaseMixin {
     ]
     request: string | null = null
     sending = false
+    confirmMotion = false
 
     get machine(): PrinterState['machine_mode'] {
         return this.$store.state.printer.machine_mode
@@ -202,8 +244,7 @@ export default class MachineModePanel extends BaseMixin {
         return 'LASER_DISARM' in this.commands ? 'LASER_DISARM' : null
     }
 
-    get canArmSimulation(): boolean {
-        if (this.laserReady) return true
+    get canRearmPausedFile(): boolean {
         const printer = this.$store.state.printer
         const laser = this.laser
         return !!(
@@ -212,8 +253,7 @@ export default class MachineModePanel extends BaseMixin {
             !this.request &&
             this.machine?.mode === 'laser' &&
             this.machine.tool_change_pending === false &&
-            laser?.simulation &&
-            laser.file_state === 'paused' &&
+            laser?.file_state === 'paused' &&
             laser.state === 'idle' &&
             !laser.armed &&
             !laser.fault &&
@@ -222,6 +262,67 @@ export default class MachineModePanel extends BaseMixin {
             printer.pause_resume?.is_paused &&
             !printer.virtual_sdcard?.is_active
         )
+    }
+
+    get canArmSimulation(): boolean {
+        if (this.confirmMotion) return false
+        if (this.laser?.file_state === 'paused') return this.canRearmPausedFile && this.laser.simulation
+        return this.laserReady
+    }
+
+    get motionBlock(): string {
+        const printer = this.$store.state.printer
+        const laser = this.laser
+        if (this.preview || (this.isSimulator && !laser?.simulator_config)) return 'MotionPreview'
+        if (this.isSimulator && !laser?.motion_sync_enabled) return 'VirtualSetup'
+        if (
+            !laser?.motion_sync_enabled ||
+            !laser.pwm_enabled ||
+            !('LASER_ARM' in this.commands) ||
+            !this.disarmCommand ||
+            !('LASER_OFF' in this.commands)
+        )
+            return 'MotionUnavailable'
+        if (laser.interlock !== 'closed' && laser.interlock !== 'unconfigured') return 'MotionInterlock'
+        const axes = printer.toolhead?.homed_axes ?? ''
+        if (!axes.includes('x') || !axes.includes('y')) return 'MotionHome'
+        if (
+            laser.motion_armed !== false ||
+            laser.armed !== false ||
+            laser.moving !== false ||
+            laser.pwm_duty !== 0 ||
+            laser.host_watchdog !== 'idle' ||
+            printer.idle_timeout?.state === 'Printing' ||
+            (printer.motion_report?.live_velocity ?? 0) !== 0 ||
+            this.machine?.pending_mode != null
+        )
+            return 'MotionBusy'
+        // The fork reports simulation=false for a paused physical file, even while disarmed.
+        if (laser.file_state === 'paused')
+            return this.canRearmPausedFile && laser.simulation === false ? '' : 'MotionBusy'
+        return this.laserReady && laser.simulation === true && !['running', 'pausing'].includes(laser.file_state ?? '')
+            ? ''
+            : 'MotionBusy'
+    }
+
+    @Watch('motionBlock')
+    @Watch('laser.file_state')
+    resetMotionConfirmation() {
+        this.confirmMotion = false
+    }
+
+    async armMotion() {
+        if (!this.confirmMotion || this.motionBlock) return
+        this.confirmMotion = false
+        if (!this.isSimulator) return this.sendCommand('LASER_ARM MOTION=1')
+        this.sending = true
+        try {
+            await this.$socket.request('simulator.laser.arm')
+        } catch {
+            this.$toast.error(this.$t('MachineMode.VirtualFailed').toString())
+        } finally {
+            this.sending = false
+        }
     }
 
     get laserReady(): boolean {
@@ -289,6 +390,7 @@ export default class MachineModePanel extends BaseMixin {
     }
 
     stopLaser(command: string) {
+        this.confirmMotion = false
         if (this.preview) this.$emit('preview-arm', false)
         else this.$store.dispatch('printer/sendGcode', command)
     }

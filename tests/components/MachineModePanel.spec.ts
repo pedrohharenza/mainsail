@@ -20,7 +20,7 @@ Vue.use(Vuex)
 describe('MachineModePanel', () => {
     let vm: Vue
 
-    function mount() {
+    function mount(motion = false) {
         const send = vi.fn()
         const machine = {
             mode: 'printer',
@@ -33,10 +33,18 @@ describe('MachineModePanel', () => {
             state: 'idle',
             armed: false,
             simulation: true,
+            moving: false,
+            pwm_enabled: motion,
+            pwm_duty: 0,
+            motion_sync_enabled: motion,
+            motion_armed: false,
+            host_watchdog: 'idle',
+            interlock: 'closed',
             simulated_power: 0,
             fault: null as string | null,
         }
         const gcode = { commands: { ARM_LASER: {}, DISARM_LASER: {}, LASER_FOCUS: {} } as Record<string, object> }
+        if (motion) Object.assign(gcode.commands, { LASER_ARM: {}, LASER_OFF: {} })
         const configfile = { settings: { machine_mode: { laser_z_max_travel: 2 } } }
         const stats = { state: 'standby' }
         const toolhead = {
@@ -209,11 +217,73 @@ describe('MachineModePanel', () => {
         expect(xy('XY').disabled).toBe(true)
     })
 
+    it('requires explicit confirmation for physical arming and keeps disarm available', async () => {
+        const { machine, laser, send } = mount(true)
+        expect(button('ArmLaser')).toBeUndefined()
+        machine.mode = 'laser'
+        await Vue.nextTick()
+        button('ArmLaser')!.click()
+        await Vue.nextTick()
+        expect(send).not.toHaveBeenCalled()
+        expect(button('ArmSimulation')?.disabled).toBe(true)
+        button('ConfirmMotion')!.click()
+        expect(send).toHaveBeenCalledTimes(1)
+        expect(send).toHaveBeenCalledWith('LASER_ARM MOTION=1')
+        Object.assign(laser, { simulation: false, armed: true, motion_armed: true, state: 'armed' })
+        await Vue.nextTick()
+        expect(vm.$el.textContent).toContain(i18n.t('MachineMode.MotionArmed'))
+        expect(button('ArmLaser')?.disabled).toBe(true)
+        expect(button('ArmSimulation')?.disabled).toBe(true)
+        button('Disarm')!.click()
+        expect(send).toHaveBeenLastCalledWith('DISARM_LASER')
+    })
+
+    it('rechecks physical readiness when confirming and discards stale confirmations', async () => {
+        const { machine, laser, send, toolhead, stats } = mount(true)
+        machine.mode = 'laser'
+        await Vue.nextTick()
+        button('ArmLaser')!.click()
+        await Vue.nextTick()
+        laser.interlock = 'open'
+        button('ConfirmMotion')!.click()
+        await Vue.nextTick()
+        expect(button('ConfirmMotion')).toBeUndefined()
+        expect(button('ArmLaser')?.disabled).toBe(true)
+        laser.interlock = 'closed'
+        toolhead.homed_axes = 'x'
+        await Vue.nextTick()
+        expect(button('ArmLaser')?.disabled).toBe(true)
+        toolhead.homed_axes = 'xy'
+        stats.state = 'printing'
+        await Vue.nextTick()
+        expect(button('ArmLaser')?.disabled).toBe(true)
+        stats.state = 'standby'
+        laser.fault = 'fault'
+        await Vue.nextTick()
+        expect(button('ArmLaser')?.disabled).toBe(true)
+        expect(send).not.toHaveBeenCalled()
+    })
+
+    it('only offers the matching arming mode for a paused laser file', async () => {
+        const { machine, laser, stats } = mount(true)
+        machine.mode = 'laser'
+        stats.state = 'paused'
+        Vue.set(laser, 'file_state', 'paused')
+        Vue.set(vm.$store.state.printer, 'pause_resume', { is_paused: true })
+        await Vue.nextTick()
+        expect(button('ArmLaser')?.disabled).toBe(true)
+        laser.simulation = false
+        await Vue.nextTick()
+        expect(button('ArmLaser')?.disabled).toBe(false)
+        expect(button('ArmSimulation')?.disabled).toBe(true)
+    })
+
     it('arms simulation only in laser mode and keeps disarm available while armed', async () => {
         const { machine, laser, send } = mount()
         expect(button('ArmSimulation')).toBeUndefined()
         machine.mode = 'laser'
         await Vue.nextTick()
+        expect(button('ArmLaser')?.disabled).toBe(true)
         button('ArmSimulation')!.click()
         expect(send).toHaveBeenCalledWith('ARM_LASER')
         laser.armed = true
@@ -324,6 +394,7 @@ describe('MachineModePanel', () => {
         button('Laser')!.click()
         await Vue.nextTick()
         const panel = vm.$el.querySelector('.laser-control-panel')!
+        expect(button('ArmLaser')?.disabled).toBe(true)
         const toolhead = vm.$el.querySelector('.laser-xy-panel')!
         expect(toolhead.previousElementSibling?.textContent).toBe('Standby')
         expect(panel.previousElementSibling).toBe(toolhead)

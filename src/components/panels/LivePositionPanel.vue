@@ -107,6 +107,15 @@
                             :d="path.engraving"
                             stroke-width="2"
                             vector-effect="non-scaling-stroke" />
+                        <rect
+                            v-if="path.frame && (!jobFile || activeFrame)"
+                            :x="path.frame.minX"
+                            :y="path.frame.minY"
+                            :width="path.frame.maxX - path.frame.minX"
+                            :height="path.frame.maxY - path.frame.minY"
+                            stroke="#00bcd4"
+                            stroke-dasharray="6 4"
+                            vector-effect="non-scaling-stroke" />
                     </g>
                     <g v-if="simulatedMove" :transform="pathTransform" pointer-events="none">
                         <g
@@ -129,7 +138,10 @@
                     v-if="marker"
                     :key="zoom"
                     class="secondary--text marker"
-                    :class="{ tracking: live && !drag }"
+                    :class="{
+                        tracking: live && !drag,
+                        'virtual-motion': isSimulator && $store.state.printer.laser?.motion_armed,
+                    }"
                     :style="{ transform: 'translate(' + marker.x + 'px,' + marker.y + 'px)' }">
                     <path v-if="mode === 'laser'" :d="crossPath" stroke="#ffeb3b" stroke-width="2" />
                     <template v-else>
@@ -160,6 +172,7 @@
         <div v-if="notice" class="text-center text-caption pb-3 px-2" :class="{ 'pt-3': !view }">
             {{ $t('LivePosition.' + notice) }}
         </div>
+        <laser-frame-control v-if="laserFilesEnabled" :path="path" :job-file="jobFile" @frame="frameJob = $event" />
     </panel>
 </template>
 
@@ -173,9 +186,10 @@ import { simulatedSegment, type LaserPath, type PreviewResult } from './laserPat
 import { mdiAxisArrow, mdiFitToScreenOutline, mdiMagnifyMinusOutline, mdiMagnifyPlusOutline } from '@mdi/js'
 import BaseMixin from '@/components/mixins/base'
 import Panel from '@/components/ui/Panel.vue'
+import LaserFrameControl from './LaserFrameControl.vue'
 import { grid, viewport, workArea, type Point } from './livePosition'
 
-@Component({ components: { Panel } })
+@Component({ components: { Panel, LaserFrameControl } })
 export default class LivePositionPanel extends BaseMixin {
     @Prop({ required: true }) readonly mode!: 'laser' | 'cnc'
     @Prop({ type: Boolean, default: false }) readonly preview!: boolean
@@ -184,6 +198,7 @@ export default class LivePositionPanel extends BaseMixin {
     request: AbortController | null = null
     worker: Worker | null = null
     path: LaserPath | null = null
+    frameJob: { filename: string; path: LaserPath } | null = null
     error: Exclude<PreviewResult, LaserPath> | null = null
 
     get outside(): boolean {
@@ -212,13 +227,21 @@ export default class LivePositionPanel extends BaseMixin {
             : ''
     }
 
+    get activeFrame() {
+        return this.frameJob?.filename === this.jobFile ? this.frameJob.path : null
+    }
+
     get simulatedMove() {
-        if (!this.jobFile || !this.path) return null
-        return simulatedSegment(this.path, this.$store.state.printer.laser)
+        // Frame move counts refer to the rectangle, not the selected engraving.
+        const motionPath = this.activeFrame ?? this.path
+        if (!this.jobFile || !motionPath) return null
+        return simulatedSegment(motionPath, this.$store.state.printer.laser)
     }
 
     get filename(): string {
-        return this.laserFilesEnabled ? this.jobFile || this.$store.state.files.laserPreview || '' : ''
+        if (!this.laserFilesEnabled) return ''
+        if (this.jobFile && !this.activeFrame) return this.jobFile
+        return this.$store.state.files.laserPreview || ''
     }
 
     get machineFiles(): FileStateGcodefile[] {
@@ -468,6 +491,9 @@ text {
     /* Match the 250 ms Klipper subscription interval between live samples. */
     .marker.tracking {
         transition: transform 250ms linear;
+    }
+    .marker.tracking.virtual-motion {
+        transition-duration: 100ms;
     }
 }
 </style>

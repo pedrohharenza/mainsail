@@ -32,6 +32,7 @@
  */
 
 import type { AnnouncementsRPC } from './AnnouncementsRPC'
+import type { VirtualLaserConfig } from '../klipper'
 import type { DatabaseRPC } from './DatabaseRPC'
 import type { DevicesRPC } from './DevicesRPC'
 import type { FileManagerRPC } from './FileManagerRPC'
@@ -62,7 +63,10 @@ export interface MoonrakerRPCInterface
         SpoolmanRPC,
         TimelapseRPC,
         UpdateManagerRPC,
-        WebcamRPC {}
+        WebcamRPC {
+    'simulator.laser.configure': (params: { config: VirtualLaserConfig }) => Promise<'ok'>
+    'simulator.laser.arm': () => Promise<'ok'>
+}
 
 /**
  * Union type of all available RPC method names.

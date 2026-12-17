@@ -87,6 +87,16 @@ import type {
 } from './kalico'
 import type { BeaconStatus } from './extensions'
 
+/** In-memory settings published only by the development simulator. */
+export interface VirtualLaserConfig {
+    enable_pwm: boolean
+    enable_motion_sync: boolean
+    continuous_motion: boolean
+    s_max: number
+    arm_timeout: number
+    pwm_cycle_time: number
+}
+
 /** The status of all known Klipper printer objects, keyed by the object name */
 export type KlipperPrinterObjectMap = {
     [key in ExtruderKey]: ExtruderStatus
@@ -105,8 +115,18 @@ export type KlipperPrinterObjectMap = {
         z_origin?: number
     }
     laser: {
+        simulator_config?: VirtualLaserConfig
+        continuous_motion?: boolean
+        pwm_pulse_time?: number
+        entry_speed?: number
         state: string
         simulation: boolean
+        motion_armed?: boolean
+        motion_sync_enabled?: boolean
+        pwm_enabled?: boolean
+        interlock?: string
+        host_watchdog?: string
+        s_max?: number
         armed: boolean
         moving: boolean
         fault: string | null

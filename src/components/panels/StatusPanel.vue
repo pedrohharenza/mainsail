@@ -428,7 +428,7 @@ export default class StatusPanel extends Mixins(BaseMixin) {
     }
 
     get resumeAvailable(): boolean {
-        const laser = this.previewJob
+        const laser = this.isSimulator ? this.$store.state.printer.laser : this.previewJob
         return laser?.file_state !== 'paused' || (laser.state === 'armed' && laser.armed && !laser.fault)
     }
 

@@ -1,4 +1,13 @@
-// Virtual-SD preview only. No physical toolhead, PWM or synchronized motion commands.
+import type { VirtualLaserConfig } from '../src/types/klipper/index.ts'
+
+const defaults: VirtualLaserConfig = {
+    enable_pwm: false,
+    enable_motion_sync: false,
+    continuous_motion: false,
+    s_max: 1000,
+    arm_timeout: 60,
+    pwm_cycle_time: 0.001,
+}
 interface PreviewMove {
     command: string
     position: number[]
@@ -8,16 +17,26 @@ interface PreviewMove {
     mode: string
 }
 
-function initialStatus() {
+function initialStatus(config = { ...defaults }) {
     return {
+        simulator_config: config,
+        pwm_enabled: config.enable_pwm,
+        motion_sync_enabled: config.enable_motion_sync,
+        continuous_motion: config.continuous_motion,
+        motion_armed: false,
+        host_watchdog: 'idle',
+        interlock: 'closed',
+        pwm_pulse_time: 0,
+        entry_speed: 0,
         simulation: true,
+        s_max: config.s_max,
         armed: false,
         state: 'idle',
         file_state: 'idle',
         source: null as string | null,
         moving: false,
         fault: null,
-        arm_timeout: 60,
+        arm_timeout: config.arm_timeout,
         pwm_duty: 0,
         simulated_power: 0,
         power_mode: 'off',
@@ -41,18 +60,46 @@ export class LaserPreview {
 
     constructor(private readonly limits: { max_velocity: number; max_accel: number }) {}
 
-    arm() {
-        if (this.status.state !== 'idle') throw Error('Laser is already armed')
-        this.armTime = this.status.arm_timeout
-        this.status.state = 'armed'
-        this.status.armed = true
+    configure(config: VirtualLaserConfig) {
+        if (
+            !config ||
+            typeof config.enable_pwm !== 'boolean' ||
+            typeof config.enable_motion_sync !== 'boolean' ||
+            typeof config.continuous_motion !== 'boolean' ||
+            (config.enable_motion_sync && !config.enable_pwm) ||
+            (config.continuous_motion && !config.enable_motion_sync) ||
+            !Number.isFinite(config.s_max) ||
+            config.s_max <= 0 ||
+            !Number.isFinite(config.arm_timeout) ||
+            config.arm_timeout <= 0 ||
+            !Number.isFinite(config.pwm_cycle_time) ||
+            config.pwm_cycle_time < 0.001 ||
+            config.pwm_cycle_time > 0.025
+        )
+            throw Error('Invalid virtual laser settings')
+        Object.assign(this.status, initialStatus({ ...config }))
+    }
+
+    arm(motion = false) {
+        const s = this.status
+        if (s.state !== 'idle') throw Error('Laser is already armed')
+        if (motion && !s.motion_sync_enabled) throw Error('Enable virtual synchronized motion first')
+        if (s.file_state === 'paused' && s.simulation === motion)
+            throw Error('Rearm in the same mode as the paused job')
+        this.armTime = s.arm_timeout
+        s.state = 'armed'
+        s.armed = true
+        s.simulation = !motion
+        s.motion_armed = motion
+        s.host_watchdog = motion ? 'confirmed' : 'idle'
     }
 
     begin(resume = false) {
         const s = this.status
         if (!s.armed || s.state !== 'armed') throw Error('Arm simulation before starting or resuming the laser job')
         if (!resume) {
-            Object.assign(s, initialStatus())
+            const { simulation, motion_armed, host_watchdog } = s
+            Object.assign(s, initialStatus(s.simulator_config), { simulation, motion_armed, host_watchdog })
             this.remaining = 0
             this.feed = 1500
             this.absolute = true
@@ -62,7 +109,7 @@ export class LaserPreview {
         s.state = 'active'
         s.file_state = 'running'
         s.source = 'file'
-        this.updateMotion()
+        if (s.simulation) this.updateMotion()
     }
 
     pause() {
@@ -76,6 +123,11 @@ export class LaserPreview {
         s.state = 'idle'
         s.source = null
         s.armed = false
+        if (s.file_state !== 'paused') s.simulation = true
+        s.motion_armed = false
+        s.host_watchdog = 'idle'
+        s.pwm_duty = s.pwm_pulse_time = 0
+        s.entry_speed = 0
         s.moving = false
         s.preview_speed = s.requested_power = s.simulated_power = 0
         s.power_mode = 'off'
@@ -89,14 +141,14 @@ export class LaserPreview {
         this.disarm()
     }
 
-    // Only the built-in laser sample enters this interpreter.
+    // Only the built-in laser sample and validated rectangular frames enter here.
     process(line: string) {
         const [command, ...words] = line.split(/\s+/)
         const params = Object.fromEntries(words.map((word) => [word[0], Number(word.slice(1))]))
         const s = this.status
         s.preview_resume_remaining = null
         this.feed = params.F ?? this.feed
-        if (params.S !== undefined) this.power = params.S / 1000
+        if (params.S !== undefined) this.power = params.S / s.s_max
         switch (command) {
             case 'G90':
             case 'G91':
@@ -145,7 +197,7 @@ export class LaserPreview {
     tick(dt: number) {
         const s = this.status
         if (s.state === 'armed' && (this.armTime -= dt) <= 0) this.disarm()
-        if (s.state !== 'active') return
+        if (s.state !== 'active' || !s.simulation) return
         this.remaining = Math.max(0, this.remaining - dt)
         this.updateMotion()
     }

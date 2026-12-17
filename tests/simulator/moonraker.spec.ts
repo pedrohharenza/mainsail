@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Moonraker, files } from '../../simulator/moonraker'
 import { parseLaserPath, simulatedSegment } from '../../src/components/panels/laserPath'
+import { frameProgram, framePowers } from '../../src/components/panels/laserFrame'
 
 function setup() {
     const notify = vi.fn()
@@ -10,6 +11,64 @@ function setup() {
 }
 
 describe('Moonraker simulator', () => {
+    it('frames the 120 × 70 mm arrow without the approach and exit moves', () => {
+        const { api, script, status } = setup()
+        const filename = 'laser-arrow.gcode'
+        const path = parseLaserPath(api.readFile(filename)!)
+        expect(path).toMatchObject({
+            frame: { minX: 50, minY: 75, maxX: 170, maxY: 145 },
+            positionDependent: false,
+            maxX: 195,
+            maxY: 175,
+        })
+        script('SET_MACHINE_MODE MODE=laser')
+        script('ARM_LASER')
+        api.request('printer.print.start', { filename })
+        for (let i = 0; i < 200 && api.machine.running; i++) api.tick(0.1)
+        expect(status.laser).toMatchObject({ file_state: 'complete', armed: false, preview_position: [195, 175] })
+    })
+
+    it.each(framePowers)('runs only the generated rectangle at %s percent and disarms', (power) => {
+        const { api, script, status } = setup()
+        script('SET_MACHINE_MODE MODE=laser')
+        const filename = 'laser-frame-' + 'a'.repeat(32) + '.gcode'
+        const start = () => api.request('printer.print.start', { filename })
+        const remove = () => api.request('server.files.delete_file', { path: 'gcodes/' + filename })
+        const bounds = { minX: 10, minY: 20, maxX: 110, maxY: 90 }
+        const job = frameProgram(bounds, power, 1000, [0, 0], [220, 220])!
+        api.upload(filename, job + 'G1 X1\n')
+        expect(start).toThrow('preview-only')
+        api.upload(filename, job)
+        expect(start).toThrow('Arm simulation')
+        script('ARM_LASER')
+        start()
+        expect(remove).toThrow()
+        api.tick(0.1)
+        expect(status.laser.simulated_power).toBe(0)
+        const corners: number[][] = []
+        for (let i = 0; i < 100 && api.machine.running; i++) {
+            api.tick(0.1)
+            if (!status.laser.simulated_power) continue
+            expect(status.laser.simulated_power).toBeCloseTo(power / 100, 8)
+            const target = status.laser.preview_position
+            if (corners.at(-1) !== target) corners.push(target)
+        }
+        expect(corners).toEqual([
+            [110, 20],
+            [110, 90],
+            [10, 90],
+            [10, 20],
+        ])
+        expect(status.laser).toMatchObject({ armed: false, simulated_power: 0, file_state: 'complete' })
+        script('ARM_LASER')
+        start()
+        api.tick(0.1)
+        script('LASER_OFF')
+        expect(status.laser).toMatchObject({ armed: false, simulated_power: 0, file_state: 'cancelled' })
+        remove()
+        expect(api.readFile(filename)).toBeUndefined()
+    })
+
     it('lists uploaded files, notifies connected clients and keeps uploads preview-only', () => {
         const { api, notify } = setup()
         const filename = 'laser-test #1.gcode'

@@ -58,11 +58,23 @@ Click the matching sample file and select **Print** within 60 seconds of arming.
 | ------------ | ---------------------- |
 | Printer      | `printer-square.gcode` |
 | Laser        | `laser-outline.gcode`  |
+| Laser        | `laser-arrow.gcode`    |
+| Laser        | `laser-joins.gcode`    |
 | CNC drilling | `cnc-holes.gcode`      |
 
-During a laser job, the cyan cross follows each preview segment and the yellow toolhead stays in place.
-Pausing disarms the simulation. Click **Arm simulation** again and then **Resume** to finish the interrupted segment.
-Completion, cancellation and **Stop laser** disarm the preview. The simulator only models virtual laser previews.
+**Arm simulation** runs a preview. The cyan cross follows each segment and the yellow toolhead stays in place.
+
+In the simulator's **Laser** panel, open **Simulator settings** while idle. Enable **Emulate laser PWM**,
+**Synchronized XY motion** and optionally **Continuous motion**, then click **Save**. The settings take effect
+immediately for all connected tabs. Defaults are S max 1000, PWM cycle 0.001 s and arm timeout 60 s.
+**Arm laser** in the simulator moves the yellow toolhead and models PWM without driving hardware.
+Use **Frame rectangle** for a virtual motion frame or print **laser-joins.gcode** to compare motion settings.
+Along the bottom edge, the entry speed stays at 100 mm/s through straight joins with continuous motion on.
+With it off, every segment starts at rest. M3 keeps constant duty on powered segments and M4 scales duty
+with speed. The simulator reports nominal pulse width and uses approximate acceleration and corner speeds.
+
+Pausing disarms either mode. Rearm in the same mode and then click **Resume**. Completion, cancellation and
+**Stop laser** disarm the virtual laser.
 
 Try jogging the toolhead, sending `M114` from the console, pausing a job, or opening **G-Code Viewer → Current File**.
 The sidebar uses the existing viewer in all modes. CNC support here simulates motion only.
@@ -72,7 +84,22 @@ in the first line of your G-code. This label only controls the icon. Untagged fi
 
 In Laser mode, select an uploaded file from **Live position** or choose **View 2D** in a file's context menu.
 The preview follows the active laser job automatically. The simulator accepts preview uploads up to 10 MiB in
-the G-Code Files root. These files stay in memory until the server restarts. Only built-in samples can run jobs.
+the G-Code Files root. These files stay in memory until the server restarts. Only built-in samples and
+validated rectangular frame jobs can run.
+
+To check placement, select **laser-arrow.gcode** in **Live position**. The dashed rectangle should measure
+120 × 70 mm, enclosing the arrow while excluding both the approach and exit moves.
+Choose **0.1%**, **0.5%** or **1%**, click **Arm simulation**, then **Simulate frame**.
+The preview travels to the first corner with power off, traces the four sides once at a requested
+3000 mm/min and disarms. The engraving stays visible while the cyan cross follows the dashed rectangle.
+Use **Stop frame** to cancel. Mainsail uploads a separate temporary frame file
+and removes it after completion or cancellation while the dashboard stays connected.
+
+The Klipper fork's synchronized hardware mode is experimental and intended for electrical testing
+with the laser disconnected. When connected to real Klipper, **Arm laser** requests a physical motion session
+after confirmation. It does not start a job. The button stays disabled in offline preview and configurations
+without synchronized motion and PWM. **Arm simulation** remains separate.
+Motion framing requires an armed motion session, an absolute XY start before engraving, and no G92 resets.
 
 The simulator supports a subset of Moonraker and G-code. Motion and temperatures are
 approximations. All connected tabs share the virtual machine. Refreshing the page preserves its state.

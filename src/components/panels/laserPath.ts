@@ -1,4 +1,5 @@
 import type { KlipperPrinterObjectMap } from '@/types/klipper'
+import type { FrameBounds } from './laserFrame.ts'
 
 // Keep the preview dialect aligned with klippy/extras/laser_gcode.py.
 // Only numeric coordinates are emitted. File contents are never sent to the printer.
@@ -21,6 +22,8 @@ const parameters: Record<string, string> = {
 }
 
 export type LaserPath = {
+    frame: FrameBounds | null
+    positionDependent: boolean
     travel: string
     engraving: string
     segments: Float64Array
@@ -41,6 +44,10 @@ export function parseLaserPath(text: string): PreviewResult {
     let enabled = false
     let ended = false
     let power = 0
+    let frame: FrameBounds | null = null
+    let knownX = false,
+        knownY = false,
+        positionDependent = false
     let x = 0,
         y = 0
     let minX = Infinity,
@@ -98,17 +105,30 @@ export function parseLaserPath(text: string): PreviewResult {
                 break
             case 'G92':
                 if (!('X' in args || 'Y' in args)) return invalid
+                positionDependent = true
                 x = args.X ?? x
                 y = args.Y ?? y
                 break
             case 'G0':
             case 'G1': {
+                const powered = command === 'G1' && enabled && power > 0
+                // Physical sessions start at the current XY, previews at (0, 0).
+                if (powered && (!knownX || !knownY)) positionDependent = true
+                if (absolute && 'X' in args) knownX = true
+                if (absolute && 'Y' in args) knownY = true
                 const nextX = absolute ? (args.X ?? x) : x + (args.X ?? 0)
                 const nextY = absolute ? (args.Y ?? y) : y + (args.Y ?? 0)
                 if (nextX === x && nextY === y) break
                 if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) return invalid
                 if (travel.length + engraving.length >= 200000) return { error: 'Large' }
-                const path = command === 'G1' && enabled && power > 0 ? engraving : travel
+                const path = powered ? engraving : travel
+                if (powered) {
+                    frame ??= { minX: x, minY: y, maxX: x, maxY: y }
+                    frame.minX = Math.min(frame.minX, x, nextX)
+                    frame.minY = Math.min(frame.minY, y, nextY)
+                    frame.maxX = Math.max(frame.maxX, x, nextX)
+                    frame.maxY = Math.max(frame.maxY, y, nextY)
+                }
                 segments.push(x, y, nextX, nextY)
                 path.push('M' + x + ' ' + y + 'L' + nextX + ' ' + nextY)
                 minX = Math.min(minX, x, nextX)
@@ -122,6 +142,8 @@ export function parseLaserPath(text: string): PreviewResult {
     }
     if (!travel.length && !engraving.length) return { error: 'Empty' }
     return {
+        frame,
+        positionDependent,
         travel: travel.join(''),
         engraving: engraving.join(''),
         segments: new Float64Array(segments),

@@ -1,4 +1,6 @@
 import { LaserPreview } from './laserPreview.ts'
+import { LaserMotion, planLaserMotion } from './laserMotion.ts'
+import type { VirtualLaserConfig } from '../src/types/klipper/index.ts'
 
 const settings = {
     virtual_sdcard: { path: '/simulator/gcodes' },
@@ -26,9 +28,10 @@ const axes = 'XYZE'
 
 export class Machine {
     private readonly preview = new LaserPreview(settings.printer)
+    private motion?: LaserMotion
     status = {
         configfile: { settings, config: settings, warnings: [], save_config_pending: false },
-        gcode: { commands: Object.fromEntries(commands.split(' ').map((k) => [k, {}])) },
+        gcode: { commands: Object.fromEntries([...commands.split(' '), 'LASER_ARM'].map((k) => [k, {}])) },
         machine_mode: {
             mode: 'printer',
             pending_mode: null,
@@ -116,9 +119,38 @@ export class Machine {
         return ['printing', 'paused'].includes(this.status.print_stats.state)
     }
 
+    configureLaser(config: VirtualLaserConfig) {
+        if (
+            this.status.machine_mode.mode !== 'laser' ||
+            this.status.laser.armed ||
+            this.running ||
+            this.move ||
+            this.queue.length
+        )
+            throw Error('Select laser mode and stop all motion before changing settings')
+        this.preview.configure(config)
+    }
+
+    armLaser(motion: boolean) {
+        const { machine_mode, toolhead, pause_resume } = this.status
+        if (machine_mode.mode !== 'laser') throw Error('Select laser mode')
+        if (this.move || ((this.running || this.queue.length) && !pause_resume.is_paused)) throw Error('Machine busy')
+        if (motion && !['x', 'y'].every((axis) => toolhead.homed_axes.includes(axis))) throw Error('Home XY first')
+        this.preview.arm(motion)
+    }
+
     start(filename: string, body: string) {
         if (this.running || this.move || this.queue.length) throw Error('Machine busy')
-        if (this.status.machine_mode.mode === 'laser') this.preview.begin()
+        if (this.status.machine_mode.mode === 'laser') {
+            const { laser, toolhead } = this.status
+            if (laser.motion_armed) {
+                const moves = planLaserMotion(body, toolhead.position, toolhead, laser.s_max, laser.continuous_motion)
+                this.motion = new LaserMotion(moves)
+            } else if (body.split('\n').some((line) => Number(line.match(/\bS([\d.]+)/)?.[1]) > laser.s_max)) {
+                throw Error('File power exceeds S maximum')
+            }
+            this.preview.begin()
+        }
         this.status.print_stats = {
             state: 'printing',
             filename,
@@ -131,7 +163,7 @@ export class Machine {
         this.status.virtual_sdcard = { is_active: true, progress: 0, file_position: 0, file_size: body.length }
         this.status.display_status.progress = 0
         this.status.idle_timeout.state = 'Printing'
-        this.queue = body.trimEnd().split('\n')
+        this.queue = this.motion ? [] : body.trimEnd().split('\n')
     }
 
     job(action: string) {
@@ -144,6 +176,10 @@ export class Machine {
                 else this.preview.begin(true)
             }
             s.pause_resume.is_paused = action === 'pause'
+            if (this.motion) {
+                s.motion_report.live_velocity = 0
+                s.idle_timeout.state = action === 'pause' ? 'Ready' : 'Printing'
+            }
             s.print_stats.state = action === 'pause' ? 'paused' : 'printing'
             s.virtual_sdcard.is_active = action === 'resume'
             return
@@ -157,6 +193,7 @@ export class Machine {
         const s = this.status
         this.queue = []
         this.move = undefined
+        this.motion = undefined
         s.motion_report.live_velocity = 0
         s.motion_report.live_extruder_velocity = 0
         this.preview.stop(complete)
@@ -181,12 +218,9 @@ export class Machine {
             else this.preview.disarm()
             return
         }
-        if (action === 'ARM_LASER' || action === 'LASER_ARM') {
-            if (this.status.machine_mode.mode !== 'laser') throw Error('Select laser mode')
-            if (lines.length !== 1 || this.move || (this.queue.length && !this.status.pause_resume.is_paused))
-                throw Error('Machine busy')
-            this.preview.arm()
-            return
+        if (action === 'ARM_LASER' || action === 'LASER_ARM' || action === 'LASER_ARM MOTION=1') {
+            if (lines.length !== 1) throw Error('Arm separately')
+            return this.armLaser(action === 'LASER_ARM MOTION=1')
         }
         if (action === 'M114')
             return axes
@@ -402,6 +436,28 @@ export class Machine {
             return
         }
         if (this.running) s.print_stats.print_duration += dt
+        if (this.motion) {
+            const point = this.motion.tick(dt)
+            if (!point) return this.job('complete')
+            const { laser, toolhead, motion_report, gcode_move, virtual_sdcard } = s
+            const pos = [...point.position, ...toolhead.position.slice(2)]
+            toolhead.position = motion_report.live_position = gcode_move.position = gcode_move.gcode_position = pos
+            motion_report.live_velocity = laser.preview_speed = point.speed
+            laser.moving = !point.done
+            laser.pwm_duty = point.duty
+            laser.entry_speed = point.move.entry
+            laser.pwm_pulse_time = point.duty * laser.simulator_config.pwm_cycle_time
+            laser.requested_power = point.move.power
+            laser.power_mode = !point.move.power ? 'off' : point.move.dynamic ? 'dynamic' : 'constant'
+            laser.preview_position = point.move.end
+            laser.move_count = point.count
+            this.finishLine(point.move.offset - virtual_sdcard.file_position)
+            if (point.done) {
+                this.finishLine(virtual_sdcard.file_size - virtual_sdcard.file_position)
+                this.job('complete')
+            }
+            return
+        }
         if (this.move) {
             const { target, speed } = this.move
             const delta = target.map((v, i) => v - s.toolhead.position[i])

@@ -1,5 +1,27 @@
 import { describe, it, expect } from 'vitest'
 import { parseLaserPath, simulatedSegment } from '@/components/panels/laserPath'
+import { frameProgram } from '@/components/panels/laserFrame'
+
+describe('rectangular laser frame', () => {
+    it('excludes travel and zero power moves and uses the configured power scale', () => {
+        const path = parseLaserPath('G0 X20 Y30\nM3 S100\nG91\nG1 X20 Y10\nG1 X100 S0\nG0 Y90')
+        if ('error' in path) throw Error(path.error)
+        expect(path.frame).toEqual({ minX: 20, minY: 30, maxX: 40, maxY: 40 })
+        expect(frameProgram(path.frame, 0.5, 255, [0, 0], [50, 50])).toContain('M3 S1.275\n')
+        expect(path.positionDependent).toBe(false)
+    })
+
+    it('rejects unsupported power, missing scale, invalid rectangles and machine limit violations', () => {
+        const box = { minX: 1, minY: 5, maxX: 60, maxY: 80 }
+        for (const power of [0, 0.2, 2, NaN]) expect(frameProgram(box, power, 1000, [0, 0], [100, 100])).toBeNull()
+        expect(frameProgram(box, 1, NaN, [0, 0], [100, 100])).toBeNull()
+        expect(frameProgram(box, 1, 1000, [0, 0], [60, 79])).toBeNull()
+        expect(frameProgram({ ...box, maxX: 1 }, 1, 1000, [0, 0], [100, 100])).toBeNull()
+        expect(parseLaserPath('G0 X20 Y50')).toMatchObject({ frame: null })
+        expect(parseLaserPath('M3 S1\nG1 X50 Y50')).toMatchObject({ positionDependent: true })
+        expect(parseLaserPath('G92 X10\nM3 S1\nG1 X40 Y50')).toMatchObject({ positionDependent: true })
+    })
+})
 
 describe('local laser preview', () => {
     it('separates powered lines from rapid travel, zero power and stopped motion', () => {
@@ -7,6 +29,8 @@ describe('local laser preview', () => {
             'g00 x10y20 (start)\r\nM04 S150\nG01 X30 ; cut\nG0Y40\nG1S0X20\nS100\nG1Y50\nM05\nG1Y60'
         )
         expect(path).toEqual({
+            frame: { minX: 10, minY: 20, maxX: 30, maxY: 50 },
+            positionDependent: false,
             travel: 'M0 0L10 20M30 20L30 40M30 40L20 40M20 50L20 60',
             engraving: 'M10 20L30 20M20 40L20 50',
             segments: new Float64Array([

@@ -1,8 +1,29 @@
 import { Machine } from './machine.ts'
+import type { VirtualLaserConfig } from '../src/types/klipper/index.ts'
+import { frameName, framePowers, frameProgram } from '../src/components/panels/laserFrame.ts'
+import { parseLaserPath } from '../src/components/panels/laserPath.ts'
 import type { HistoryJob } from '../src/types/moonraker/HistoryRPC.ts'
 
 const square = ['G1 X60 Y60 F3000', 'G1 X160 Y60', 'G1 X160 Y160', 'G1 X60 Y160', 'G1 X60 Y60']
 const samples = new Map([
+    [
+        'laser-joins.gcode',
+        [
+            '; MACHINE_MODE: LASER',
+            'G90',
+            'G0 X30 Y60 F6000',
+            'M4 S500',
+            'G1 X70 Y60',
+            'G1 X110 Y60',
+            'G1 X150 Y60',
+            'G1 X190 Y60',
+            'G1 X190 Y110',
+            'G1 X110 Y160',
+            'G1 X30 Y110',
+            'G1 X30 Y60',
+            'M5',
+        ],
+    ],
     [
         'printer-square.gcode',
         [
@@ -16,6 +37,26 @@ const samples = new Map([
         ],
     ],
     ['laser-outline.gcode', ['; MACHINE_MODE: LASER', 'G90', 'G0 X60 Y60 F3000', 'M4 S500', ...square.slice(1), 'M5']],
+    [
+        'laser-arrow.gcode',
+        [
+            '; MACHINE_MODE: LASER',
+            '; Right arrow, 120 x 70 mm. Travel outside the frame is intentional.',
+            'G90',
+            'G0 X25 Y45 F3000',
+            'G0 X50 Y95',
+            'M4 S10',
+            'G1 X120 Y95',
+            'G1 X120 Y75',
+            'G1 X170 Y110',
+            'G1 X120 Y145',
+            'G1 X120 Y125',
+            'G1 X50 Y125',
+            'G1 X50 Y95',
+            'M5',
+            'G0 X195 Y175',
+        ],
+    ],
     [
         'cnc-holes.gcode',
         [
@@ -45,6 +86,7 @@ function metadata(filename: string) {
 }
 
 type Params = {
+    config?: VirtualLaserConfig
     objects?: Record<string, string[] | null>
     filename?: string
     script?: string
@@ -67,8 +109,20 @@ export class Moonraker {
     private events: { type: string; message: string; time: number }[] = []
     constructor(private notify: Notify) {}
 
-    // Uploads exist only in this simulator instance and never enter the command interpreter.
+    // Uploads stay in memory. Only an exact match for a regenerated frame can run.
     private uploads = new Map<string, { body: string; modified: number }>()
+
+    private frameJob(filename: string) {
+        const body = this.uploads.get(filename)?.body
+        if (!frameName.test(filename) || !body || body.length > 512) return
+        const path = parseLaserPath(body)
+        if ('error' in path) return
+        const { toolhead, laser } = this.machine.status
+        for (const power of framePowers) {
+            const job = frameProgram(path.frame, power, laser.s_max, toolhead.axis_minimum, toolhead.axis_maximum)
+            if (job === body) return job
+        }
+    }
 
     readFile(name: string) {
         return files.get(name) ?? this.uploads.get(name)?.body
@@ -230,6 +284,19 @@ export class Moonraker {
                     root_info: { name, permissions: name === 'gcodes' ? 'rw' : 'r' },
                 }
             }
+            case 'server.files.delete_file': {
+                const filename = p.path?.replace(/^gcodes\//, '') ?? ''
+                if (
+                    !this.frameJob(filename) ||
+                    (this.machine.running && machine.status.print_stats.filename === filename)
+                )
+                    throw Error('Only inactive generated frames can be removed')
+                this.uploads.delete(filename)
+                for (const job of this.jobs) if (job.filename === filename) job.exists = false
+                const item = { root: 'gcodes', path: filename }
+                this.notify('notify_filelist_changed', { action: 'delete_file', item })
+                return { action: 'delete_file', item }
+            }
             case 'server.files.metadata':
             case 'server.files.metascan':
                 return this.fileMetadata(p.filename ?? '')
@@ -301,6 +368,13 @@ export class Moonraker {
 
     private handleCommand(method: string, p: Params) {
         switch (method) {
+            case 'simulator.laser.configure':
+                if (!p.config) throw Error('Missing virtual laser configuration')
+                this.machine.configureLaser(p.config)
+                break
+            case 'simulator.laser.arm':
+                this.machine.armLaser(true)
+                break
             case 'printer.gcode.script': {
                 const message = p.script ?? ''
                 const response = this.machine.script(message) ?? 'ok'
@@ -312,7 +386,7 @@ export class Moonraker {
             }
             case 'printer.print.start': {
                 const filename = p.filename ?? ''
-                const body = files.get(filename)
+                const body = files.get(filename) ?? this.frameJob(filename)
                 if (!body)
                     throw Error('Simulator uploads are preview-only. Select a built-in sample to simulate a job.')
                 if (!filename.startsWith(this.machine.status.machine_mode.mode + '-'))
@@ -333,7 +407,7 @@ export class Moonraker {
                     print_duration: 0,
                     total_duration: 0,
                     filament_used: 0,
-                    metadata: metadata(filename),
+                    metadata: this.fileMetadata(filename),
                 }
                 this.jobs.unshift(job)
                 this.notify('notify_history_changed', { action: 'added', job })
