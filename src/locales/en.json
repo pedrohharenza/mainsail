@@ -519,7 +519,8 @@
         "FrameConfirm": "I confirm the laser is disconnected and the path is clear.",
         "FrameFailed": "Could not start framing. Check machine status and the console.",
         "FrameMotion": "Experimental motion and PWM. Keep the laser disconnected. Verify clearance for all four sides.",
-        "FramePosition": "Motion framing requires an absolute XY start and no G92 resets.",
+        "FrameOrigin": "The G54 origin is unavailable or has changed. Check the selected file and Klipper status.",
+        "FramePosition": "Motion framing requires a known absolute XY position before engraving.",
         "FramePower": "Frame power",
         "FrameRunning": "Framing at {power}% · 3000 mm/min",
         "FrameSimulation": "Simulate frame",
@@ -692,7 +693,13 @@
         "VirtualStops": "Stop at each segment",
         "VirtualSync": "Synchronized XY motion",
         "VirtualTimeout": "Arm timeout",
-        "VirtualWarning": "Arm virtual XY motion and PWM for the next simulator job? No hardware is connected."
+        "VirtualWarning": "Arm virtual XY motion and PWM for the next simulator job? No hardware is connected.",
+        "WorkEdit": "Edit",
+        "WorkHere": "Set here",
+        "WorkHint": "Only files that select G54 use this origin. It resets on restart.",
+        "WorkOrigin": "G54 work origin",
+        "WorkPosition": "Work position",
+        "WorkReset": "Reset"
     },
     "ManualProbe": {
         "Abort": "abort",

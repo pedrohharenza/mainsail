@@ -52,6 +52,12 @@
             @command="sendMovement"
             @preview-position="previewPosition">
             <template #focus>
+                <laser-work-origin
+                    v-if="laser && laser.g54_origin && 'LASER_SET_G54' in commands"
+                    :origin="laser.g54_origin"
+                    :ready="laserReady && !['running', 'paused', 'pausing'].includes(laser.file_state || '')"
+                    :preview="preview"
+                    @command="sendMovement" />
                 <v-container v-if="laser" class="laser-focus pt-0">
                     <v-divider class="mb-3" />
                     <div class="d-flex align-center justify-space-between flex-wrap">
@@ -183,11 +189,12 @@ import { Component, Prop, Watch } from 'vue-property-decorator'
 import { mdiPrinter3dNozzle, mdiLaserPointer, mdiCogOutline, mdiStopCircle } from '@mdi/js'
 import Panel from '@/components/ui/Panel.vue'
 import LaserXyControl from '@/components/panels/ToolheadControls/LaserXyControl.vue'
+import LaserWorkOrigin from '@/components/panels/ToolheadControls/LaserWorkOrigin.vue'
 import VirtualLaserSettings from './VirtualLaserSettings.vue'
 import BaseMixin from '@/components/mixins/base'
 import type { PrinterState } from '@/store/printer/types'
 
-@Component({ components: { Panel, LaserXyControl, VirtualLaserSettings } })
+@Component({ components: { Panel, LaserXyControl, LaserWorkOrigin, VirtualLaserSettings } })
 export default class MachineModePanel extends BaseMixin {
     @Prop({ type: Boolean, default: false }) readonly preview!: boolean
 

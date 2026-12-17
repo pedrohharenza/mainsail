@@ -42,19 +42,41 @@ describe('local laser preview', () => {
             maxY: 60,
         })
     })
-    it('uses the fork’s G92 preview position without drawing a connecting line', () => {
+    it('keeps the path in machine coordinates across G92 without drawing a connecting line', () => {
         expect(parseLaserPath('G21\nG92 X10 Y-2\nG91\nM3\nG1 X-1 Y.5 S200 F300\nG90\nG1 X0\nM30')).toMatchObject({
             travel: '',
-            engraving: 'M10 -2L9 -1.5M9 -1.5L0 -1.5',
-            minY: -2,
+            engraving: 'M0 0L-1 0.5M-1 0.5L-10 0.5',
+            minY: 0,
         })
     })
-    it.each(['G2 X1', 'G20', 'G1 X1 X2', 'G1 X+', 'G1 X0 Z1', 'S-1', 'F0', 'G92', '<svg>'])(
-        'rejects %s without returning a partial path',
-        (command) => {
-            expect(parseLaserPath('G1 X2\n; test\n' + command)).toEqual({ error: 'Invalid', line: 3 })
-        }
-    )
+    it('uses G54 only on selection and clears G92 without clearing the work origin', () => {
+        const origin = [40, 30]
+        expect(
+            parseLaserPath('G54\nG0 X10 Y5\nG92 X0\nG54\nM3 S1\nG1 X3\nG92.1\nG1 X3\nG91\nG1 Y2', origin)
+        ).toMatchObject({
+            engraving: 'M50 35L53 35M53 35L43 35M43 35L43 37',
+            frame: { minX: 43, maxX: 53, minY: 35, maxY: 37 },
+            positionDependent: false,
+            g54Origin: origin,
+        })
+        expect(parseLaserPath('G0 X1 Y2', origin)).toMatchObject({ travel: 'M0 0L1 2' })
+    })
+    it.each([
+        'G54 X2',
+        'G92.1 X0',
+        'G92.2',
+        'G2 X1',
+        'G20',
+        'G1 X1 X2',
+        'G1 X+',
+        'G1 X0 Z1',
+        'S-1',
+        'F0',
+        'G92',
+        '<svg>',
+    ])('rejects %s without returning a partial path', (command) => {
+        expect(parseLaserPath('G1 X2\n; test\n' + command)).toEqual({ error: 'Invalid', line: 3 })
+    })
     it('rejects commands after the program ends and handles empty files', () => {
         expect(parseLaserPath('G1 X1\nM2\nG0 X10')).toEqual({ error: 'Invalid', line: 3 })
         expect(parseLaserPath('G21\nM5\n; empty')).toEqual({ error: 'Empty' })

@@ -31,7 +31,9 @@ export class Machine {
     private motion?: LaserMotion
     status = {
         configfile: { settings, config: settings, warnings: [], save_config_pending: false },
-        gcode: { commands: Object.fromEntries([...commands.split(' '), 'LASER_ARM'].map((k) => [k, {}])) },
+        gcode: {
+            commands: Object.fromEntries([...commands.split(' '), 'LASER_ARM', 'LASER_SET_G54'].map((k) => [k, {}])),
+        },
         machine_mode: {
             mode: 'printer',
             pending_mode: null,
@@ -144,7 +146,14 @@ export class Machine {
         if (this.status.machine_mode.mode === 'laser') {
             const { laser, toolhead } = this.status
             if (laser.motion_armed) {
-                const moves = planLaserMotion(body, toolhead.position, toolhead, laser.s_max, laser.continuous_motion)
+                const moves = planLaserMotion(
+                    body,
+                    toolhead.position,
+                    toolhead,
+                    laser.s_max,
+                    laser.continuous_motion,
+                    laser.g54_origin
+                )
                 this.motion = new LaserMotion(moves)
             } else if (body.split('\n').some((line) => Number(line.match(/\bS([\d.]+)/)?.[1]) > laser.s_max)) {
                 throw Error('File power exceeds S maximum')
@@ -211,6 +220,31 @@ export class Machine {
             .map((line) => line.split(';')[0].trim())
             .filter(Boolean)
         const action = lines[0]
+        if (action?.split(/\s/)[0] === 'LASER_SET_G54') {
+            const { laser, toolhead, machine_mode } = this.status
+            if (
+                lines.length !== 1 ||
+                machine_mode.mode !== 'laser' ||
+                laser.armed ||
+                this.running ||
+                this.move ||
+                this.queue.length
+            )
+                throw Error('G54 requires an idle, disarmed laser')
+            if (!['x', 'y'].every((axis) => toolhead.homed_axes.includes(axis))) throw Error('Home XY first')
+            const args = action.split(/\s+/).slice(1)
+            const origin = toolhead.position.slice(0, 2)
+            if (args.length) {
+                const values = Object.fromEntries(args.map((v) => v.split('=')))
+                if (args.length !== 2 || !values.X || !values.Y) throw Error('Expected both X and Y')
+                origin[0] = Number(values.X)
+                origin[1] = Number(values.Y)
+            }
+            if (!origin.every((v, i) => v >= toolhead.axis_minimum[i] && v <= toolhead.axis_maximum[i]))
+                throw Error('G54 origin outside XY limits')
+            laser.g54_origin = origin
+            return
+        }
         if (action === 'PAUSE' || action === 'RESUME' || action === 'CANCEL_PRINT')
             return this.job(action.split('_')[0].toLowerCase())
         if (action === 'LASER_OFF' || action === 'DISARM_LASER' || action === 'LASER_DISARM') {

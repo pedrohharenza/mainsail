@@ -20,21 +20,21 @@ describe('laser framing dashboard', () => {
         vi.unstubAllGlobals()
     })
 
-    function mount(expire = false, showPlot = false) {
+    function mount(expire = false, showPlot = false, filename = 'laser-arrow.gcode') {
         const api = new Moonraker(vi.fn())
         const printer = api.machine.status
         api.machine.script('SET_MACHINE_MODE MODE=laser')
         const store = new Store({
             state: {
                 printer,
-                files: { laserPreview: 'laser-arrow.gcode' },
+                files: { laserPreview: filename },
                 socket: { isConnected: true },
                 server: { klippy_connected: true, klippy_state: 'ready' },
             },
             getters: {
                 'socket/getUrl': () => '',
                 'gui/getPanelExpand': () => () => true,
-                'files/allGcodeFiles': () => [{ full_filename: 'laser-arrow.gcode' }],
+                'files/allGcodeFiles': () => [{ full_filename: filename }],
             },
             actions: { 'printer/sendGcode': (_, command) => api.machine.script(command) },
         })
@@ -71,6 +71,29 @@ describe('laser framing dashboard', () => {
         const buttons = () => vm.$el.querySelectorAll<HTMLButtonElement>('button')
         return { api, printer, request, error, buttons }
     }
+
+    it('updates the loaded G54 drawing and frame when the origin changes', async () => {
+        const filename = 'laser-g54.gcode'
+        vi.spyOn(axios, 'get').mockResolvedValue({ data: new Blob() })
+        vi.stubGlobal(
+            'Worker',
+            class {
+                onmessage!: (event: { data: ReturnType<typeof parseLaserPath> }) => void
+                postMessage({ origin }: { origin: number[] }) {
+                    this.onmessage({ data: parseLaserPath(files.get(filename)!, origin) })
+                }
+                terminate() {}
+            }
+        )
+        const { api } = mount(false, true, filename)
+        const frame = () => vm.$el.querySelector('.plot rect[stroke-dasharray]')
+        await vi.waitFor(() => expect(frame()?.getAttribute('x')).toBe('0'))
+        api.machine.script('LASER_SET_G54 X=40 Y=30')
+        await vi.waitFor(() => expect(frame()?.getAttribute('x')).toBe('40'))
+        expect(frame()?.getAttribute('y')).toBe('30')
+        expect(vm.$el.querySelector('.plot path.secondary--text')?.getAttribute('d')).toContain('M40 30L80 30')
+        expect(vm.$el.querySelector('.plot')?.textContent).toContain('G54')
+    })
 
     it('keeps the selected arrow visible while the marker follows the frame and after stopping', async () => {
         const arrow = parseLaserPath(files.get('laser-arrow.gcode')!)

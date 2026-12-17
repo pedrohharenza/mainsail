@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Moonraker, files } from '../../simulator/moonraker'
 import { planLaserMotion, LaserMotion } from '../../simulator/laserMotion'
 import { frameProgram } from '../../src/components/panels/laserFrame'
+import { parseLaserPath } from '../../src/components/panels/laserPath'
 
 const config = {
     enable_pwm: true,
@@ -23,6 +24,37 @@ function setup() {
 }
 
 describe('virtual laser hardware', () => {
+    it('shares G54 across preview, framing and motion and never applies it twice', () => {
+        const { api, script, status, arm, start, configure } = setup()
+        const filename = 'laser-g54.gcode'
+        script('LASER_SET_G54')
+        expect(status.laser.g54_origin).toEqual([110, 110])
+        expect(() => script('LASER_SET_G54 X=221 Y=0')).toThrow()
+        script('LASER_SET_G54 X=40 Y=30')
+        expect(status.toolhead.position).toEqual([110, 110, 5, 0])
+        const path = parseLaserPath(files.get(filename)!, status.laser.g54_origin)
+        if ('error' in path) throw Error(path.error)
+        expect(path.frame).toEqual({ minX: 40, minY: 30, maxX: 80, maxY: 55 })
+        script('ARM_LASER')
+        expect(() => script('LASER_SET_G54')).toThrow()
+        start(filename)
+        for (let i = 0; i < 60; i++) api.tick(0.1)
+        expect(status.laser.preview_position).toEqual([40, 30])
+        configure()
+        arm()
+        start(filename)
+        api.tick(10)
+        expect(status.toolhead.position).toEqual([40, 30, 5, 0])
+        const frame = 'laser-frame-' + 'c'.repeat(32) + '.gcode'
+        api.upload(frame, frameProgram(path.frame, 1, 1000, [0, 0], [220, 220])!)
+        arm()
+        start(frame)
+        api.tick(10)
+        expect(status.toolhead.position).toEqual([40, 30, 5, 0])
+        script('LASER_SET_G54 X=200 Y=210')
+        arm()
+        expect(() => start(filename)).toThrow('out of range')
+    })
     it('validates settings, homing and idle state, and expires the configured arming window', () => {
         const { api, configure, arm, script, status } = setup()
         expect(arm).toThrow()

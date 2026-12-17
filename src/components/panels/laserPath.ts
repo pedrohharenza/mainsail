@@ -1,5 +1,6 @@
 import type { KlipperPrinterObjectMap } from '@/types/klipper'
 import type { FrameBounds } from './laserFrame.ts'
+import { LaserCoordinates } from './laserCoordinates.ts'
 
 // Keep the preview dialect aligned with klippy/extras/laser_gcode.py.
 // Only numeric coordinates are emitted. File contents are never sent to the printer.
@@ -8,9 +9,11 @@ const parameters: Record<string, string> = {
     G1: 'XYFS',
     G17: '',
     G21: '',
+    G54: '',
     G90: '',
     G91: '',
     G92: 'XY',
+    'G92.1': '',
     G94: '',
     M3: 'S',
     M4: 'S',
@@ -22,6 +25,7 @@ const parameters: Record<string, string> = {
 }
 
 export type LaserPath = {
+    g54Origin?: number[]
     frame: FrameBounds | null
     positionDependent: boolean
     travel: string
@@ -34,20 +38,18 @@ export type LaserPath = {
 }
 export type PreviewResult = LaserPath | { error: 'Invalid' | 'Empty' | 'Large' | 'ReadError'; line?: number }
 
-export function parseLaserPath(text: string): PreviewResult {
+export function parseLaserPath(text: string, origin?: number[]): PreviewResult {
     const word = /([A-Z])\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*/y
     const travel: string[] = []
     const engraving: string[] = []
     // Preserve execution order across travel and engraving, including G92 resets.
     const segments: number[] = []
-    let absolute = true
+    const coords = new LaserCoordinates(origin)
     let enabled = false
     let ended = false
     let power = 0
     let frame: FrameBounds | null = null
-    let knownX = false,
-        knownY = false,
-        positionDependent = false
+    let positionDependent = false
     let x = 0,
         y = 0
     let minX = Infinity,
@@ -74,7 +76,7 @@ export function parseLaserPath(text: string): PreviewResult {
             const [, letter, token] = match
             if (!command) {
                 if (letter === 'G' || letter === 'M') {
-                    if (!/^\d+$/.test(token)) return invalid
+                    if (!/^\d+$/.test(token) && !(letter === 'G' && token === '92.1')) return invalid
                     command = letter + Number(token)
                     if (!Object.hasOwn(parameters, command)) return invalid
                     continue
@@ -86,6 +88,8 @@ export function parseLaserPath(text: string): PreviewResult {
             args[letter] = Number(token)
         }
         if (args.F <= 0 || args.S < 0) return invalid
+        if (command === 'G92' && !('X' in args || 'Y' in args)) return invalid
+        if (coords.apply(command, args, x, y)) continue
         power = args.S ?? power
         switch (command) {
             case 'M3':
@@ -99,25 +103,14 @@ export function parseLaserPath(text: string): PreviewResult {
                 power = 0
                 ended = command !== 'M5'
                 break
-            case 'G90':
-            case 'G91':
-                absolute = command === 'G90'
-                break
-            case 'G92':
-                if (!('X' in args || 'Y' in args)) return invalid
-                positionDependent = true
-                x = args.X ?? x
-                y = args.Y ?? y
-                break
             case 'G0':
             case 'G1': {
                 const powered = command === 'G1' && enabled && power > 0
                 // Physical sessions start at the current XY, previews at (0, 0).
-                if (powered && (!knownX || !knownY)) positionDependent = true
-                if (absolute && 'X' in args) knownX = true
-                if (absolute && 'Y' in args) knownY = true
-                const nextX = absolute ? (args.X ?? x) : x + (args.X ?? 0)
-                const nextY = absolute ? (args.Y ?? y) : y + (args.Y ?? 0)
+                if (powered && !coords.positionKnown) positionDependent = true
+                const nextX = coords.target(0, x, args.X)
+                const nextY = coords.target(1, y, args.Y)
+                if (powered && !coords.positionKnown) positionDependent = true
                 if (nextX === x && nextY === y) break
                 if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) return invalid
                 if (travel.length + engraving.length >= 200000) return { error: 'Large' }
@@ -142,6 +135,7 @@ export function parseLaserPath(text: string): PreviewResult {
     }
     if (!travel.length && !engraving.length) return { error: 'Empty' }
     return {
+        g54Origin: coords.selected ? coords.origin : undefined,
         frame,
         positionDependent,
         travel: travel.join(''),

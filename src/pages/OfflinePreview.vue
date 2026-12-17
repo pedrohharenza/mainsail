@@ -87,7 +87,7 @@ export default class OfflinePreview extends Vue {
         }
         this.$store.commit('printer/setStatus', {
             configfile: { settings, config: settings },
-            gcode: { commands: { ARM_LASER: {}, DISARM_LASER: {}, LASER_FOCUS: {} } },
+            gcode: { commands: { ARM_LASER: {}, DISARM_LASER: {}, LASER_FOCUS: {}, LASER_SET_G54: {} } },
             machine_mode: {
                 mode: this.mode,
                 pending_mode: null,
@@ -96,6 +96,7 @@ export default class OfflinePreview extends Vue {
                 laser_z_offset: 0,
             },
             laser: {
+                g54_origin: [0, 0],
                 state: 'idle',
                 simulation: true,
                 armed: false,

@@ -60,6 +60,7 @@ Click the matching sample file and select **Print** within 60 seconds of arming.
 | Laser        | `laser-outline.gcode`  |
 | Laser        | `laser-arrow.gcode`    |
 | Laser        | `laser-joins.gcode`    |
+| Laser        | `laser-g54.gcode`      |
 | CNC drilling | `cnc-holes.gcode`      |
 
 **Arm simulation** runs a preview. The cyan cross follows each segment and the yellow toolhead stays in place.
@@ -99,7 +100,18 @@ The Klipper fork's synchronized hardware mode is experimental and intended for e
 with the laser disconnected. When connected to real Klipper, **Arm laser** requests a physical motion session
 after confirmation. It does not start a job. The button stays disabled in offline preview and configurations
 without synchronized motion and PWM. **Arm simulation** remains separate.
-Motion framing requires an armed motion session, an absolute XY start before engraving, and no G92 resets.
+Motion framing requires an armed motion session and known absolute XY coordinates before engraving.
+
+### G54 work origin
+
+In **Laser → Toolhead**, home XY and use **Set here** to save the toolhead position or **Edit** to enter
+machine coordinates in mm. **Reset** sets both values to zero. None of these actions move the toolhead.
+The origin lasts until Klipper or the simulator restarts. The panel requires the fork's `LASER_SET_G54` command.
+
+Select **laser-g54.gcode** to preview a 40 × 25 mm rectangle. With G54 set to X40 Y30, it spans X40–80
+and Y30–55. Each laser job starts in machine coordinates. Put `G54` on its own line before the first
+absolute XY move to use the saved origin. `G92.1` clears temporary G92 offsets while keeping G54 selected.
+The preview and frame use machine coordinates, so the frame never adds the work origin twice.
 
 The simulator supports a subset of Moonraker and G-code. Motion and temperatures are
 approximations. All connected tabs share the virtual machine. Refreshing the page preserves its state.

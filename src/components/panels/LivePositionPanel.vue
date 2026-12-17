@@ -37,6 +37,7 @@
                 {{ $t('LivePosition.' + error.error, { line: error.line }) }}
             </div>
             <div v-if="path" class="d-flex justify-center flex-wrap">
+                <strong v-if="path.g54Origin" class="mr-3">G54</strong>
                 <span v-if="path.engraving" class="mr-3">
                     <span class="legend secondary--text" />
                     {{ $t('LivePosition.Engraving') }}
@@ -134,6 +135,12 @@
                         </g>
                     </g>
                 </svg>
+                <g
+                    v-if="path && path.g54Origin"
+                    :transform="'translate(' + view.x(path.g54Origin[0]) + ' ' + view.y(path.g54Origin[1]) + ')'">
+                    <circle r="5" stroke="currentColor" stroke-width="2" fill="none" />
+                    <text x="8" y="-6">G54</text>
+                </g>
                 <g
                     v-if="marker"
                     :key="zoom"
@@ -260,7 +267,7 @@ export default class LivePositionPanel extends BaseMixin {
 
     get fileVersion(): string {
         const file = this.machineFiles.find((item) => item.full_filename === this.filename)
-        return JSON.stringify([this.filename, file?.modified, file?.size])
+        return JSON.stringify([this.filename, file?.modified, file?.size, this.$store.state.printer.laser?.g54_origin])
     }
 
     beforeDestroy() {
@@ -312,7 +319,7 @@ export default class LivePositionPanel extends BaseMixin {
             this.worker = worker
             worker.onmessage = ({ data }: MessageEvent<PreviewResult>) => finish(data)
             worker.onerror = () => finish({ error: 'ReadError' })
-            worker.postMessage(response.data)
+            worker.postMessage({ file: response.data, origin: this.$store.state.printer.laser?.g54_origin })
         } catch {
             finish({ error: 'ReadError' })
         }

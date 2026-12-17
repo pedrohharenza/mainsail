@@ -217,6 +217,32 @@ describe('MachineModePanel', () => {
         expect(xy('XY').disabled).toBe(true)
     })
 
+    it('shows the G54 controls only on supported laser machines and checks readiness', async () => {
+        const { machine, laser, gcode, send, toolhead } = mount()
+        machine.mode = 'laser'
+        await Vue.nextTick()
+        expect(button('WorkHere')).toBeUndefined()
+        Vue.set(laser, 'g54_origin', [40, 30])
+        Vue.set(gcode.commands, 'LASER_SET_G54', {})
+        await Vue.nextTick()
+        expect(vm.$el.querySelector('.laser-work-origin')?.textContent).toContain('X 70.00')
+        button('WorkEdit')!.click()
+        await Vue.nextTick()
+        const field = vm.$el.querySelector<HTMLInputElement>('.laser-work-origin input')!
+        field.value = '45.5'
+        field.dispatchEvent(new Event('input'))
+        await Vue.nextTick()
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13 }))
+        expect(send).toHaveBeenCalledWith('LASER_SET_G54 X=45.5 Y=30')
+        toolhead.homed_axes = 'x'
+        await Vue.nextTick()
+        expect(button('WorkHere')?.disabled).toBe(true)
+        toolhead.homed_axes = 'xy'
+        laser.armed = true
+        await Vue.nextTick()
+        expect(button('WorkHere')?.disabled).toBe(true)
+    })
+
     it('requires explicit confirmation for physical arming and keeps disarm available', async () => {
         const { machine, laser, send } = mount(true)
         expect(button('ArmLaser')).toBeUndefined()
@@ -409,6 +435,12 @@ describe('MachineModePanel', () => {
         await Vue.nextTick()
         const x = toolhead.querySelector('input')!
         expect(x.value).toBe('120.00')
+        button('WorkHere')!.click()
+        await Vue.nextTick()
+        expect(vm.$store.state.printer.laser?.g54_origin).toEqual([120, 110])
+        button('WorkReset')!.click()
+        await Vue.nextTick()
+        expect(vm.$store.state.printer.laser?.g54_origin).toEqual([0, 0])
         const plot = vm.$el.querySelector('.live-position-panel')!
         expect(plot.textContent).toContain('0.000')
         expect(plot.textContent).toContain('120.00')

@@ -94,10 +94,15 @@ export default class LaserFrameControl extends BaseMixin {
         return frameProgram(this.bounds, this.power, this.laser?.s_max ?? NaN, t?.axis_minimum, t?.axis_maximum)
     }
 
+    originMatches(origin?: number[]) {
+        return !this.path?.g54Origin || this.path.g54Origin.every((n, i) => n === origin?.[i])
+    }
+
     get reason() {
         const printer = this.$store.state.printer
         const laser = this.laser
         const axes = printer.toolhead?.homed_axes ?? ''
+        if (!this.originMatches(laser?.g54_origin)) return 'FrameOrigin'
         if (!this.program) return 'FrameUnavailable'
         if (this.motion && this.path?.positionDependent) return 'FramePosition'
         if (
@@ -168,6 +173,7 @@ export default class LaserFrameControl extends BaseMixin {
                 !t?.homed_axes?.includes('x') ||
                 !t.homed_axes.includes('y') ||
                 !laser?.armed ||
+                !this.originMatches(laser.g54_origin) ||
                 laser.state !== 'armed' ||
                 laser.moving ||
                 laser.fault ||

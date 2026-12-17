@@ -7,6 +7,24 @@ import type { HistoryJob } from '../src/types/moonraker/HistoryRPC.ts'
 const square = ['G1 X60 Y60 F3000', 'G1 X160 Y60', 'G1 X160 Y160', 'G1 X60 Y160', 'G1 X60 Y60']
 const samples = new Map([
     [
+        'laser-g54.gcode',
+        [
+            '; MACHINE_MODE: LASER',
+            '; 40 x 25 mm relative to the saved work origin',
+            'G54',
+            'G90',
+            'G0 X0 Y0 F3000',
+            'M4 S10',
+            'G1 X40 Y0',
+            'G92 X0',
+            'G1 Y25',
+            'G92.1',
+            'G1 X0',
+            'G1 Y0',
+            'M5',
+        ],
+    ],
+    [
         'laser-joins.gcode',
         [
             '; MACHINE_MODE: LASER',

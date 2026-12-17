@@ -1,4 +1,5 @@
 import type { VirtualLaserConfig } from '../src/types/klipper/index.ts'
+import { LaserCoordinates } from '../src/components/panels/laserCoordinates.ts'
 
 const defaults: VirtualLaserConfig = {
     enable_pwm: false,
@@ -17,8 +18,9 @@ interface PreviewMove {
     mode: string
 }
 
-function initialStatus(config = { ...defaults }) {
+function initialStatus(config = { ...defaults }, g54_origin = [0, 0]) {
     return {
+        g54_origin,
         simulator_config: config,
         pwm_enabled: config.enable_pwm,
         motion_sync_enabled: config.enable_motion_sync,
@@ -55,7 +57,7 @@ export class LaserPreview {
     private armTime = 0
     private remaining = 0
     private feed = 1500
-    private absolute = true
+    private coords = new LaserCoordinates()
     private power = 0
 
     constructor(private readonly limits: { max_velocity: number; max_accel: number }) {}
@@ -77,7 +79,7 @@ export class LaserPreview {
             config.pwm_cycle_time > 0.025
         )
             throw Error('Invalid virtual laser settings')
-        Object.assign(this.status, initialStatus({ ...config }))
+        Object.assign(this.status, initialStatus({ ...config }, this.status.g54_origin))
     }
 
     arm(motion = false) {
@@ -99,10 +101,14 @@ export class LaserPreview {
         if (!s.armed || s.state !== 'armed') throw Error('Arm simulation before starting or resuming the laser job')
         if (!resume) {
             const { simulation, motion_armed, host_watchdog } = s
-            Object.assign(s, initialStatus(s.simulator_config), { simulation, motion_armed, host_watchdog })
+            Object.assign(s, initialStatus(s.simulator_config, s.g54_origin), {
+                simulation,
+                motion_armed,
+                host_watchdog,
+            })
             this.remaining = 0
             this.feed = 1500
-            this.absolute = true
+            this.coords = new LaserCoordinates(s.g54_origin)
             this.power = 0
         }
         s.armed = true
@@ -149,11 +155,9 @@ export class LaserPreview {
         s.preview_resume_remaining = null
         this.feed = params.F ?? this.feed
         if (params.S !== undefined) this.power = params.S / s.s_max
+        const [x, y] = s.preview_position
+        if (this.coords.apply(command, params, x, y)) return
         switch (command) {
-            case 'G90':
-            case 'G91':
-                this.absolute = command === 'G90'
-                return
             case 'M3':
             case 'M4':
                 s.power_mode = command === 'M4' ? 'dynamic' : 'constant'
@@ -169,8 +173,7 @@ export class LaserPreview {
                 throw Error('Unsupported laser sample command: ' + command)
         }
 
-        const [x, y] = s.preview_position
-        const position = this.absolute ? [params.X ?? x, params.Y ?? y] : [x + (params.X ?? 0), y + (params.Y ?? 0)]
+        const position = [this.coords.target(0, x, params.X), this.coords.target(1, y, params.Y)]
         const distance = Math.hypot(position[0] - x, position[1] - y)
         if (!distance) return
 

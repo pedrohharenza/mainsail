@@ -1,5 +1,7 @@
 // Kinematic model for the simulator's built-in files and validated rectangular frames.
 // Positions are in mm, velocities in mm/s and PWM duties in [0, 1].
+import { LaserCoordinates } from '../src/components/panels/laserCoordinates.ts'
+
 interface Limits {
     max_velocity: number
     max_accel: number
@@ -9,6 +11,7 @@ interface Limits {
 }
 
 interface Segment {
+    restart: boolean
     start: number[]
     end: number[]
     length: number
@@ -46,7 +49,16 @@ function profile(segment: Segment, entry: number, exit: number, accel: number) {
     return { ...segment, duration, entry, sample }
 }
 
-export function planLaserMotion(body: string, start: number[], limits: Limits, sMax: number, continuous: boolean) {
+export function planLaserMotion(
+    body: string,
+    start: number[],
+    limits: Limits,
+    sMax: number,
+    continuous: boolean,
+    origin?: number[]
+) {
+    const coords = new LaserCoordinates(origin)
+    let restart = true
     const segments: Segment[] = []
     let position = start.slice(0, 2)
     let mode = 'M5'
@@ -55,9 +67,13 @@ export function planLaserMotion(body: string, start: number[], limits: Limits, s
     let offset = 0
     for (const line of body.trimEnd().split('\n')) {
         offset += line.length + 1
-        if (line.startsWith(';') || line === 'G90') continue
+        if (line.startsWith(';')) continue
         const [cmd, ...words] = line.split(/\s+/)
         const args = Object.fromEntries(words.map((word) => [word[0], Number(word.slice(1))]))
+        if (coords.apply(cmd, args, position[0], position[1])) {
+            if (['G54', 'G92', 'G92.1'].includes(cmd)) restart = true
+            continue
+        }
         if (args.S !== undefined) power = args.S / sMax
         if (args.F !== undefined) feed = args.F / 60
         if (!(power >= 0 && power <= 1 && feed > 0 && Number.isFinite(feed))) throw Error('Invalid laser power or feed')
@@ -67,12 +83,13 @@ export function planLaserMotion(body: string, start: number[], limits: Limits, s
             continue
         }
         if (cmd !== 'G0' && cmd !== 'G1') throw Error('Unsupported virtual motion command')
-        const end = [args.X ?? position[0], args.Y ?? position[1]]
+        const end = [coords.target(0, position[0], args.X), coords.target(1, position[1], args.Y)]
         if (!end.every((v, i) => v >= limits.axis_minimum[i] && v <= limits.axis_maximum[i]))
             throw Error('Move out of range')
         const length = Math.hypot(end[0] - position[0], end[1] - position[1])
         if (!length) continue
         segments.push({
+            restart,
             start: position,
             end,
             length,
@@ -83,11 +100,13 @@ export function planLaserMotion(body: string, start: number[], limits: Limits, s
             offset,
         })
         position = end
+        restart = false
     }
     const speeds = new Array<number>(segments.length + 1).fill(0)
     if (continuous) {
         // Forward and backward passes keep short moves within the acceleration limit.
         for (let i = 1; i < segments.length; i++) {
+            if (segments[i].restart) continue
             const prev = segments[i - 1]
             speeds[i] = Math.min(
                 junction(prev, segments[i], limits.square_corner_velocity),

@@ -115,6 +115,7 @@ export type KlipperPrinterObjectMap = {
         z_origin?: number
     }
     laser: {
+        g54_origin?: number[]
         simulator_config?: VirtualLaserConfig
         continuous_motion?: boolean
         pwm_pulse_time?: number
