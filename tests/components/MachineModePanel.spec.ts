@@ -7,7 +7,7 @@ import i18n from '@/plugins/i18n'
 import MachineModePanel from '@/components/panels/MachineModePanel.vue'
 import OfflinePreview from '@/pages/OfflinePreview.vue'
 import { printer } from '@/store/printer'
-import { getDefaultState as guiState } from '@/store/gui'
+import { getDefaultState as guiState, gui } from '@/store/gui'
 import { socket, getDefaultState as socketState } from '@/store/socket'
 import { server, getDefaultState as serverState } from '@/store/server'
 
@@ -52,7 +52,13 @@ describe('MachineModePanel', () => {
                 printer: { machine_mode: machine, print_stats: stats, laser, gcode, configfile, toolhead },
                 gui: guiState(),
             },
-            actions: { 'printer/sendGcode': (_, script) => send(script) },
+            actions: {
+                'printer/sendGcode': (_, script) => send(script),
+                'gui/saveSetting': ({ state }, { name, value }) => {
+                    expect(name).toBe('control.feedrateXY')
+                    state.gui.control.feedrateXY = value
+                },
+            },
             getters: { 'gui/getPanelExpand': () => () => true },
         })
         vm = new Vue({
@@ -107,7 +113,7 @@ describe('MachineModePanel', () => {
         const { machine, send } = mount()
         machine.mode = 'laser'
         await Vue.nextTick()
-        const fields = vm.$el.querySelectorAll<HTMLInputElement>('.laser-xy-panel input')
+        const fields = vm.$el.querySelectorAll<HTMLInputElement>('.laser-xy-panel form input')
         expect(fields).toHaveLength(2)
         const y = fields[1]
         for (const value of ['250', '42.5']) {
@@ -123,6 +129,37 @@ describe('MachineModePanel', () => {
         )
     })
 
+    it('applies the selected dashboard speed to the next jog', async () => {
+        const { machine, send } = mount()
+        machine.mode = 'laser'
+        await Vue.nextTick()
+        xy('1500').click()
+        await Vue.nextTick()
+        expect(send).not.toHaveBeenCalled()
+        expect(xy('1500').classList.contains('secondary')).toBe(true)
+        xy('+10').click()
+        expect(send).toHaveBeenCalledWith(expect.stringContaining('G1 X10 F1500'))
+    })
+
+    it('accepts a custom mm/min speed above the presets and restores invalid edits', async () => {
+        const { machine, send } = mount()
+        machine.mode = 'laser'
+        await Vue.nextTick()
+        const field = vm.$el.querySelector<HTMLInputElement>('.xy-speed input[type="number"]')!
+        expect(field.value).toBe('6000')
+        for (const value of ['7123.5', '0', '-1', '']) {
+            field.value = value
+            field.dispatchEvent(new Event('input'))
+            await Vue.nextTick()
+            field.dispatchEvent(new Event('blur'))
+            await Vue.nextTick()
+            expect(field.value).toBe('7123.5')
+        }
+        expect(send).not.toHaveBeenCalled()
+        xy('+10').click()
+        expect(send).toHaveBeenCalledWith(expect.stringContaining('G1 X10 F7123.5'))
+    })
+
     it.each([
         ['X', 'G28 X'],
         ['Y', 'G28 Y'],
@@ -132,6 +169,8 @@ describe('MachineModePanel', () => {
         expect(vm.$el.querySelector('.laser-xy-panel')).toBeNull()
         machine.mode = 'laser'
         toolhead.homed_axes = ''
+        await Vue.nextTick()
+        xy('1500').click()
         await Vue.nextTick()
         expect(xy('+10').disabled).toBe(true)
         xy(name).click()
@@ -159,7 +198,7 @@ describe('MachineModePanel', () => {
         toolhead.position = [215, 110, 5, 0]
         await Vue.nextTick()
         expect(xy('+10').disabled).toBe(true)
-        expect(vm.$el.querySelector<HTMLButtonElement>('.jog-row:last-child button')?.disabled).toBe(true)
+        expect(vm.$el.querySelector<HTMLButtonElement>('.jog-row + .jog-row button')?.disabled).toBe(true)
         xy('-10').click()
         expect(send).toHaveBeenCalledWith(
             'SAVE_GCODE_STATE NAME=_ui_movement\nG91\nG1 X-10 F6000\nRESTORE_GCODE_STATE NAME=_ui_movement'
@@ -273,7 +312,7 @@ describe('MachineModePanel', () => {
         const store = new Store({
             getters: { 'gui/getPanels': () => () => [] },
             modules: {
-                gui: { state: guiState() },
+                gui: { namespaced: true, state: guiState(), mutations: gui.mutations },
                 socket: { ...socket, state: socketState() },
                 server: { ...server, state: serverState() },
                 printer: { ...printer, state: {}, actions: { sendGcode: send } },
@@ -288,6 +327,13 @@ describe('MachineModePanel', () => {
         const toolhead = vm.$el.querySelector('.laser-xy-panel')!
         expect(toolhead.previousElementSibling?.textContent).toBe('Standby')
         expect(panel.previousElementSibling).toBe(toolhead)
+        xy('3000').click()
+        await Vue.nextTick()
+        const slider = toolhead.querySelector('.xy-speed [role="slider"]')!
+        slider.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 39 }))
+        await Vue.nextTick()
+        expect(store.state.gui.control.feedrateXY).toBe(3001 / 60)
+        expect(send).not.toHaveBeenCalled()
         xy('+10').click()
         await Vue.nextTick()
         const x = toolhead.querySelector('input')!

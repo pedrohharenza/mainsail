@@ -76,6 +76,7 @@
                     <template v-else>{{ axis.name }}</template>
                 </v-btn>
             </div>
+            <xy-speed-control :preview="preview" />
         </v-container>
         <slot name="focus" />
     </panel>
@@ -87,6 +88,7 @@ import { mdiGamepad, mdiHome, mdiEngineOff, mdiCrosshairsGps } from '@mdi/js'
 import Panel from '@/components/ui/Panel.vue'
 import MoveToInput from '@/components/inputs/MoveToInput.vue'
 import ToolheadPanelSettings from '@/components/panels/ToolheadControls/ToolheadPanelSettings.vue'
+import XySpeedControl from '@/components/panels/ToolheadControls/XySpeedControl.vue'
 import ControlMixin from '@/components/mixins/control'
 import type { PrinterState } from '@/store/printer/types'
 import type { GuiState } from '@/store/gui/types'
@@ -96,7 +98,7 @@ interface Axis {
     index: 0 | 1
 }
 
-@Component({ components: { Panel, MoveToInput, ToolheadPanelSettings } })
+@Component({ components: { Panel, MoveToInput, ToolheadPanelSettings, XySpeedControl } })
 export default class LaserXyControl extends ControlMixin {
     @Prop({ type: Boolean, required: true }) readonly ready!: boolean
     @Prop({ type: Boolean, required: true }) readonly preview!: boolean
