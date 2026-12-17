@@ -14,6 +14,7 @@
                 <p class="body-2">
                     {{ question }}
                 </p>
+                <v-alert v-if="validationError" dense text type="error">{{ validationError }}</v-alert>
             </v-card-text>
             <start-print-dialog-afc v-if="!isLaserMode && afcExists" :file="file" />
             <start-print-dialog-mmu v-else-if="!isLaserMode && existsMmu" :file="file" />
@@ -41,7 +42,8 @@
                 <v-btn
                     color="primary"
                     text
-                    :disabled="printerIsPrinting || !klipperReadyForGui"
+                    :loading="checking"
+                    :disabled="printerIsPrinting || !klipperReadyForGui || checking"
                     @click="startPrint(file.filename)">
                     {{ $t(isLaserMode ? 'LaserJob.Engrave' : 'Dialogs.StartPrint.Print') }}
                 </v-btn>
@@ -65,6 +67,9 @@ import AfcMixin from '@/components/mixins/afc'
 export default class StartPrintDialog extends Mixins(BaseMixin, AfcMixin) {
     mdiPrinter3d = mdiPrinter3d
     mdiAutoFix = mdiAutoFix
+    checking = false
+    validationError = ''
+    checkId = 0
 
     @VModel({ type: Boolean }) showDialog!: boolean
     @Prop({ required: true, default: '' }) readonly currentPath!: string
@@ -107,6 +112,7 @@ export default class StartPrintDialog extends Mixins(BaseMixin, AfcMixin) {
     }
 
     async startPrint(filename = '') {
+        if (this.checking) return
         if (!filename.includes('/')) {
             filename = `${this.currentPath}/${filename}`
         }
@@ -115,6 +121,25 @@ export default class StartPrintDialog extends Mixins(BaseMixin, AfcMixin) {
             filename = filename.substring(1)
         }
 
+        if (this.isLaserMode) {
+            const id = ++this.checkId
+            const selected = this.file
+            this.checking = true
+            this.validationError = ''
+            const error = await this.$store.dispatch('files/validateLaserJob', filename)
+            if (id !== this.checkId) return
+            this.checking = false
+            if (
+                !this.showDialog ||
+                !this.isLaserMode ||
+                selected !== this.file ||
+                !this.klipperReadyForGui ||
+                this.printerIsPrinting
+            )
+                return
+            this.validationError = error
+            if (error) return
+        }
         this.closeDialog()
 
         try {
@@ -131,6 +156,9 @@ export default class StartPrintDialog extends Mixins(BaseMixin, AfcMixin) {
 
     @Watch('showDialog')
     onShowDialogChanged(newVal: boolean) {
+        this.checkId++
+        this.checking = false
+        this.validationError = ''
         if (!newVal || !this.file || this.file.hasMetadata) return
 
         this.$store.dispatch('files/fetchMetadata', this.file.full_filename)

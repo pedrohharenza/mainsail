@@ -270,6 +270,11 @@ export default class TheTopbar extends Mixins(BaseMixin, ThemeMixin) {
         await this.$store.dispatch('socket/addLoading', { name: 'btnUploadAndStart' })
         const successFiles = []
         for (const file of this.fileUploadAndStart.files) {
+            if (this.isLaserMode) {
+                const error = await this.$store.dispatch('files/validateLaserJob', file)
+                if (error) this.$toast.error(error)
+                if (error || !this.isLaserMode) break
+            }
             const result = await this.doUploadAndStart(file)
             successFiles.push(result)
         }
@@ -281,7 +286,7 @@ export default class TheTopbar extends Mixins(BaseMixin, ThemeMixin) {
         }
 
         this.fileUploadAndStart.value = ''
-        if (this.currentPage !== '/') await this.$router.push('/')
+        if (successFiles.length && this.currentPage !== '/') await this.$router.push('/')
     }
 
     doUploadAndStart(file: File) {

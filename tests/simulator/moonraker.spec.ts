@@ -14,18 +14,19 @@ describe('Moonraker simulator', () => {
     it('frames the 120 × 70 mm arrow without the approach and exit moves', () => {
         const { api, script, status } = setup()
         const filename = 'laser-arrow.gcode'
-        const path = parseLaserPath(api.readFile(filename)!)
+        const path = parseLaserPath(api.readFile(filename)!, [50, 75])
         expect(path).toMatchObject({
             frame: { minX: 50, minY: 75, maxX: 170, maxY: 145 },
             positionDependent: false,
-            maxX: 195,
-            maxY: 175,
+            maxX: 170,
+            maxY: 145,
         })
         script('SET_MACHINE_MODE MODE=laser')
+        script('LASER_SET_G54 X=50 Y=75')
         script('ARM_LASER')
         api.request('printer.print.start', { filename })
         for (let i = 0; i < 200 && api.machine.running; i++) api.tick(0.1)
-        expect(status.laser).toMatchObject({ file_state: 'complete', armed: false, preview_position: [195, 175] })
+        expect(status.laser).toMatchObject({ file_state: 'complete', armed: false, preview_position: [170, 145] })
     })
 
     it.each(framePowers)('runs only the generated rectangle at %s percent and disarms', (power) => {
@@ -152,6 +153,7 @@ describe('Moonraker simulator', () => {
         const filename = 'laser-outline.gcode'
         const start = () => api.request('printer.print.start', { filename })
         script('SET_MACHINE_MODE MODE=laser')
+        script('LASER_SET_G54 X=60 Y=60')
         expect(start).toThrow('Arm simulation')
         expect(status.print_stats.state).toBe('standby')
         script('LASER_ARM')
@@ -187,7 +189,7 @@ describe('Moonraker simulator', () => {
         expect(laser.preview_resume_remaining).toBe(remaining)
         script('ARM_LASER')
         script('RESUME')
-        const path = parseLaserPath(files.get(filename)!)
+        const path = parseLaserPath(files.get(filename)!, status.laser.g54_origin)
         if ('error' in path) throw Error(path.error)
         expect(simulatedSegment(path, laser)).toMatchObject({ count: 2, seconds: remaining, toX: 160, toY: 60 })
         api.tick(remaining)
@@ -201,6 +203,7 @@ describe('Moonraker simulator', () => {
         const { api, script, status } = setup()
         const filename = 'laser-outline.gcode'
         script('SET_MACHINE_MODE MODE=laser')
+        script('LASER_SET_G54 X=60 Y=60')
         script('ARM_LASER')
         api.request('printer.print.start', { filename })
         const points: number[][] = []

@@ -38,7 +38,19 @@ export type LaserPath = {
 }
 export type PreviewResult = LaserPath | { error: 'Invalid' | 'Empty' | 'Large' | 'ReadError'; line?: number }
 
-export function parseLaserPath(text: string, origin?: number[]): PreviewResult {
+export type LaserLimits = { start: number[]; minimum: number[]; maximum: number[] }
+export type LaserCheckResult =
+    | Exclude<PreviewResult, LaserPath>
+    | { error: 'OutOfBounds'; line: number; axis: string; target: number; min: number; max: number }
+    | null
+
+export function parseLaserPath(text: string, origin: number[], limits: LaserLimits): LaserCheckResult
+export function parseLaserPath(text: string, origin?: number[]): PreviewResult
+export function parseLaserPath(
+    text: string,
+    origin?: number[],
+    limits?: LaserLimits
+): PreviewResult | LaserCheckResult {
     const word = /([A-Z])\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*/y
     const travel: string[] = []
     const engraving: string[] = []
@@ -50,8 +62,7 @@ export function parseLaserPath(text: string, origin?: number[]): PreviewResult {
     let power = 0
     let frame: FrameBounds | null = null
     let positionDependent = false
-    let x = 0,
-        y = 0
+    let [x, y] = limits?.start ?? [0, 0]
     let minX = Infinity,
         minY = Infinity,
         maxX = -Infinity,
@@ -110,6 +121,21 @@ export function parseLaserPath(text: string, origin?: number[]): PreviewResult {
                 if (powered && !coords.positionKnown) positionDependent = true
                 const nextX = coords.target(0, x, args.X)
                 const nextY = coords.target(1, y, args.Y)
+                // Check all endpoints, including unpowered travel. Skip SVG
+                // allocation and the preview segment cap during preflight.
+                if (limits) {
+                    for (let i = 0; i < 2; i++) {
+                        const target = i ? nextY : nextX
+                        const min = limits.minimum[i]
+                        const max = limits.maximum[i]
+                        if (!Number.isFinite(target)) return invalid
+                        if (!(min <= target && target <= max))
+                            return { error: 'OutOfBounds', line, axis: i ? 'Y' : 'X', target, min, max }
+                    }
+                    x = nextX
+                    y = nextY
+                    continue
+                }
                 if (powered && !coords.positionKnown) positionDependent = true
                 if (nextX === x && nextY === y) break
                 if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) return invalid
@@ -133,6 +159,7 @@ export function parseLaserPath(text: string, origin?: number[]): PreviewResult {
             }
         }
     }
+    if (limits) return null
     if (!travel.length && !engraving.length) return { error: 'Empty' }
     return {
         g54Origin: coords.selected ? coords.origin : undefined,

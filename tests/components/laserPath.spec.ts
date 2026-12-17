@@ -2,6 +2,31 @@ import { describe, it, expect } from 'vitest'
 import { parseLaserPath, simulatedSegment } from '@/components/panels/laserPath'
 import { frameProgram } from '@/components/panels/laserFrame'
 
+describe('laser file preflight', () => {
+    const limits = { start: [10, 20], minimum: [-5, 0], maximum: [200, 220] }
+    it('checks unpowered travel after a burn with G54 and a cleared temporary offset', () => {
+        const file = 'G54\r\nG0 X0 Y0\r\nM3 S100\r\nG1 X10\r\nM5\r\nG92 X0\r\nG92.1\r\nG0 X176'
+        expect(parseLaserPath(file, [25, 10], limits)).toEqual({
+            error: 'OutOfBounds',
+            line: 8,
+            axis: 'X',
+            target: 201,
+            min: -5,
+            max: 200,
+        })
+        expect(parseLaserPath(file, [24, 10], limits)).toBeNull()
+    })
+    it('uses current XY for relative moves and includes both machine limits', () => {
+        expect(parseLaserPath('G91\nG0 X-15 Y200', [40, 50], limits)).toBeNull()
+        expect(parseLaserPath('G91\nG1 Y1\nG0 Y-22', [0, 0], limits)).toMatchObject({
+            error: 'OutOfBounds',
+            line: 3,
+            axis: 'Y',
+            target: -1,
+        })
+    })
+})
+
 describe('rectangular laser frame', () => {
     it('excludes travel and zero power moves and uses the configured power scale', () => {
         const path = parseLaserPath('G0 X20 Y30\nM3 S100\nG91\nG1 X20 Y10\nG1 X100 S0\nG0 Y90')

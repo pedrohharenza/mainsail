@@ -20,10 +20,11 @@ describe('laser framing dashboard', () => {
         vi.unstubAllGlobals()
     })
 
-    function mount(expire = false, showPlot = false, filename = 'laser-arrow.gcode') {
+    function mount(expire = false, showPlot = false, filename = 'laser-arrow.gcode', origin?: number[]) {
         const api = new Moonraker(vi.fn())
         const printer = api.machine.status
         api.machine.script('SET_MACHINE_MODE MODE=laser')
+        if (origin) api.machine.script(`LASER_SET_G54 X=${origin[0]} Y=${origin[1]}`)
         const store = new Store({
             state: {
                 printer,
@@ -96,7 +97,8 @@ describe('laser framing dashboard', () => {
     })
 
     it('keeps the selected arrow visible while the marker follows the frame and after stopping', async () => {
-        const arrow = parseLaserPath(files.get('laser-arrow.gcode')!)
+        const origin = [50, 75]
+        const arrow = parseLaserPath(files.get('laser-arrow.gcode')!, origin)
         if ('error' in arrow) throw Error(arrow.error)
         vi.spyOn(axios, 'get').mockResolvedValue({ data: new Blob() })
         vi.stubGlobal(
@@ -109,7 +111,7 @@ describe('laser framing dashboard', () => {
                 terminate() {}
             }
         )
-        const { api, buttons } = mount(false, true)
+        const { api, buttons } = mount(false, true, 'laser-arrow.gcode', origin)
         const drawing = () => vm.$el.querySelector('.plot path.secondary--text')?.getAttribute('d')
         await vi.waitFor(() => expect(drawing()).toBe(arrow.engraving))
         api.machine.script('ARM_LASER')

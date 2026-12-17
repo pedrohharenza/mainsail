@@ -494,15 +494,22 @@ export default class StatusPanel extends Mixins(BaseMixin) {
         this.loadingClearJob = false
     }
 
+    checkingRepeat = false
     async btnReprintJob() {
+        if (this.checkingRepeat) return
+        const filename = this.current_filename
         try {
-            await this.$socket.request(
-                'printer.print.start',
-                { filename: this.current_filename },
-                { loading: 'statusPrintReprint' }
-            )
+            if (this.isLaserMode) {
+                this.checkingRepeat = true
+                const error = await this.$store.dispatch('files/validateLaserJob', filename)
+                if (error) return this.$toast.error(error)
+                if (!this.isLaserMode || this.current_filename !== filename) return
+            }
+            await this.$socket.request('printer.print.start', { filename }, { loading: 'statusPrintReprint' })
         } catch (e) {
             window.console.error('[StatusPanel] Failed to reprint the job', e)
+        } finally {
+            this.checkingRepeat = false
         }
     }
 }

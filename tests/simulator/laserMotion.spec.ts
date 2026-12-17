@@ -24,6 +24,35 @@ function setup() {
 }
 
 describe('virtual laser hardware', () => {
+    it.each([
+        ['laser-g54.gcode', 40, 25],
+        ['laser-outline.gcode', 100, 100],
+        ['laser-arrow.gcode', 120, 70],
+        ['laser-joins.gcode', 160, 100],
+    ] as const)('anchors %s at G54 and fits at the far bed corner', (filename, width, height) => {
+        const { api, configure, script, arm, start, status } = setup()
+        const body = files.get(filename)!
+        expect(body).toContain('G90\nG54\nG92.1\n')
+        const x = 220 - width
+        const y = 220 - height
+        const path = parseLaserPath(body, [x, y])
+        expect(path).toMatchObject({
+            g54Origin: [x, y],
+            frame: { minX: x, minY: y, maxX: 220, maxY: 220 },
+        })
+        configure()
+        for (const origin of [
+            [0, 0],
+            [x, y],
+        ]) {
+            script('LASER_SET_G54 X=' + origin[0] + ' Y=' + origin[1])
+            arm()
+            start(filename)
+            api.tick(30)
+            expect(status.laser.file_state).toBe('complete')
+        }
+    })
+
     it('limits each aim to one stationary hold even if release never arrives', () => {
         const { api, script, status, arm, configure } = setup()
         const aim = 'LASER_AIM PERCENT=0.1 MOTION=0'
@@ -104,6 +133,7 @@ describe('virtual laser hardware', () => {
     it('moves from actual XY, keeps travel dark, pauses and rearms only in motion mode', () => {
         const { api, configure, arm, start, script, status } = setup()
         configure()
+        script('LASER_SET_G54 X=60 Y=60')
         arm()
         start()
         api.tick(0.5)
@@ -134,6 +164,7 @@ describe('virtual laser hardware', () => {
     it('preserves stationary preview behavior even with virtual hardware enabled', () => {
         const { api, configure, script, start, status } = setup()
         configure()
+        script('LASER_SET_G54 X=60 Y=60')
         script('ARM_LASER')
         start()
         for (let i = 0; i < 25; i++) api.tick(0.1)

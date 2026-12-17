@@ -510,6 +510,7 @@
     "LaserJob": {
         "Cancel": "Cancel engraving",
         "Cancelled": "Engraving cancelled",
+        "CheckSetup": "Check that XY is homed, the work origin is available and laser motion is armed, then try again.",
         "Clear": "Clear engraving status",
         "Complete": "Engraving complete",
         "Confirm": "Start engraving {filename}?",
@@ -520,6 +521,7 @@
         "Focus": "Focus",
         "History": "Engraving History",
         "MaxPower": "Max power {power}%",
+        "OutOfBounds": "Engraving blocked on line {line}. {axis} = {target} mm is outside the allowed range of {min} to {max} mm. Check the work origin and file placement.",
         "Pass": "Pass",
         "PassCount": "{count} pass | {count} passes",
         "Passes": "Passes",

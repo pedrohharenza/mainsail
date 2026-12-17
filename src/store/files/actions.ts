@@ -4,6 +4,7 @@ import axios from 'axios'
 import i18n from '@/plugins/i18n'
 import { escapePath } from '@/plugins/helpers'
 import { getFileHeader } from './machineMode'
+import { laserPreflight } from './laserPreflight'
 import { RootState } from '@/store/types'
 import { FileRolloverApplication, FileState, FileStateDirectory, FileUploadItem } from '@/store/files/types'
 import { themeDir } from '@/store/variables'
@@ -41,6 +42,9 @@ import type {
 } from '@/types/moonraker/FileManagerRPC'
 
 export const actions: ActionTree<FileState, RootState> = {
+    validateLaserJob({ rootState, rootGetters }, file: File | string) {
+        return laserPreflight(rootState.printer, rootGetters['socket/getUrl'], file)
+    },
     reset({ commit }): void {
         abortUploadQueue()
         commit('reset')

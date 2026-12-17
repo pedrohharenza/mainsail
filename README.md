@@ -73,7 +73,7 @@ In the simulator's **Laser** panel, open **Simulator settings** while idle. Enab
 **Synchronized XY motion** and optionally **Continuous motion**, then click **Save**. The settings take effect
 immediately for all connected tabs. Defaults are S max 1000, PWM cycle 0.001 s and arm timeout 60 s.
 **Arm laser** in the simulator moves the yellow toolhead and models PWM without driving hardware.
-Use **Frame rectangle** for a virtual motion frame or print **laser-joins.gcode** to compare motion settings.
+Use **Frame rectangle** for a virtual motion frame or run **laser-joins.gcode** to compare motion settings.
 Along the bottom edge, the entry speed stays at 100 mm/s through straight joins with continuous motion on.
 With it off, every segment starts at rest. M3 keeps constant duty on powered segments and M4 scales duty
 with speed. The simulator reports nominal pulse width and uses approximate acceleration and corner speeds.
@@ -134,11 +134,28 @@ after confirmation. It does not start a job. The button stays disabled in offlin
 without synchronized motion and PWM. **Arm simulation** remains separate.
 Motion framing requires an armed motion session and known absolute XY coordinates before engraving.
 
+With synchronized laser motion armed, **Engrave**, **Repeat** and **Upload & Engrave** check the
+entire file against the reported XY limits, including travel, relative moves and work offsets.
+If a target is outside those limits, Mainsail reports its line, axis and coordinate. Adjust the
+origin or file placement and retry. Install the matching Klipper fork with laser preflight for
+independent enforcement on every physical file start, including queued and direct API jobs.
+Check material placement and fixture clearance separately.
+
 ### G54 work origin
 
 In **Laser → Toolhead**, home XY and use **Set here** to save the toolhead position or **Edit** to enter
 machine coordinates in mm. **Reset** sets both values to zero. None of these actions move the toolhead.
 The origin lasts until Klipper or the simulator restarts. The panel requires the fork's `LASER_SET_G54` command.
+
+All four laser samples use `G90`, `G54` and `G92.1` before moving. The saved origin marks the lower-left
+corner of the engraving bounds. Try **X40 Y30** to fit every example on the simulated 220 × 220 mm bed.
+
+| Sample | Engraving size | Maximum G54 X | Maximum G54 Y |
+| --- | --- | --- | --- |
+| `laser-g54.gcode` | 40 × 25 mm | 180 | 195 |
+| `laser-outline.gcode` | 100 × 100 mm | 120 | 120 |
+| `laser-arrow.gcode` | 120 × 70 mm | 100 | 150 |
+| `laser-joins.gcode` | 160 × 100 mm | 60 | 120 |
 
 Select **laser-g54.gcode** to preview a 40 × 25 mm rectangle. With G54 set to X40 Y30, it spans X40–80
 and Y30–55. Each laser job starts in machine coordinates. Put `G54` on its own line before the first
