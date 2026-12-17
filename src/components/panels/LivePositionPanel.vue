@@ -69,7 +69,7 @@
                 </span>
                 <span v-if="simulatedMove" class="ml-3">
                     <svg class="simulation-cross" width="14" height="14" viewBox="-16 -16 32 32" aria-hidden="true">
-                        <path :d="crossPath" stroke="currentColor" stroke-width="5" />
+                        <path :d="crossPath" class="crosshair" stroke="currentColor" />
                     </svg>
                     {{ $t('MachineMode.Simulator') }}
                 </span>
@@ -154,9 +154,9 @@
                             }">
                             <path
                                 :d="crossPath"
+                                class="crosshair"
                                 :transform="'scale(' + 1.25 / view.pixels + ')'"
-                                stroke="currentColor"
-                                stroke-width="2" />
+                                stroke="currentColor" />
                         </g>
                     </g>
                 </svg>
@@ -176,7 +176,7 @@
                     }"
                     :style="{ transform: 'translate(' + marker.x + 'px,' + marker.y + 'px)' }">
                     <template v-if="mode === 'laser'">
-                        <path :d="crossPath" stroke="#ffeb3b" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+                        <path :d="crossPath" class="crosshair" stroke="#ffeb3b" />
                         <circle
                             v-if="$store.state.printer.laser?.source === 'aim'"
                             r="6"
@@ -576,6 +576,10 @@ text {
     .axis-label {
         font-size: 10px;
     }
+}
+.crosshair {
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
 }
 .simulation-cross,
 .simulation-marker {
