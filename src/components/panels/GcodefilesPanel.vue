@@ -42,11 +42,11 @@
                 </template>
             </template>
             <template #context-menu="{ item }">
-                <v-list-item :disabled="!canStartPrint" @click="openStartPrintDialog(item)">
-                    <v-icon class="mr-1">{{ mdiPlay }}</v-icon>
-                    {{ $t(isLaserMode ? 'LaserJob.Start' : 'Files.PrintStart') }}
+                <v-list-item :disabled="!canStartPrint" @click="clickFile(item)">
+                    <v-icon class="mr-1">{{ isLaserMode ? mdiAxisArrow : mdiPlay }}</v-icon>
+                    {{ $t(isLaserMode ? 'Files.LoadFile' : 'Files.PrintStart') }}
                 </v-list-item>
-                <template v-if="existsJobQueue">
+                <template v-if="!isLaserMode && existsJobQueue">
                     <v-list-item @click="addToQueue(item)">
                         <v-icon class="mr-1">{{ mdiPlaylistPlus }}</v-icon>
                         {{ $t('Files.AddToQueue') }}
@@ -63,9 +63,9 @@
                     <v-icon class="mr-1">{{ mdiFire }}</v-icon>
                     {{ $t('Files.Preheat') }}
                 </v-list-item>
-                <v-list-item :disabled="laserPreview && printerIsPrinting" @click="viewFile(item)">
-                    <v-icon class="mr-1">{{ laserPreview ? mdiAxisArrow : mdiVideo3d }}</v-icon>
-                    {{ $t(laserPreview ? 'Files.View2D' : 'Files.View3D') }}
+                <v-list-item v-if="!isLaserMode" @click="viewFile(item)">
+                    <v-icon class="mr-1">{{ mdiVideo3d }}</v-icon>
+                    {{ $t('Files.View3D') }}
                 </v-list-item>
                 <v-list-item @click="scanMetadata(item)">
                     <v-icon class="mr-1">{{ mdiMagnify }}</v-icon>
@@ -206,6 +206,7 @@ export default class GcodefilesPanel extends Mixins(BaseMixin, ControlMixin, Gco
     clickFile(item: FileStateGcodefile) {
         if (this.printerIsBusy) return
 
+        if (this.isLaserMode) return this.viewFile(item)
         this.openStartPrintDialog(item)
     }
 
@@ -228,16 +229,8 @@ export default class GcodefilesPanel extends Mixins(BaseMixin, ControlMixin, Gco
         }
     }
 
-    get laserPreview(): boolean {
-        return this.$store.state.printer.machine_mode?.mode === 'laser'
-    }
-
     viewFile(item: FileStateGcodefile) {
-        if (this.laserPreview) {
-            this.$store.commit('files/setLaserPreview', item.full_filename)
-            this.$store.dispatch('switchToDashboard')
-            return
-        }
+        if (this.isLaserMode) return this.loadLaserFile(item.full_filename)
         this.$router.push({ path: '/viewer', query: { filename: `gcodes/${item.full_filename}` } })
     }
 

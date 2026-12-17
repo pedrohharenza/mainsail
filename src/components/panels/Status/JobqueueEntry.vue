@@ -21,7 +21,7 @@
             <small v-else-if="!isLaserMode && description" class="text-truncate">{{ description }}</small>
         </v-col>
         <v-col
-            v-if="showPrintButton && !printerIsPrinting"
+            v-if="!isLaserMode && showPrintButton && !printerIsPrinting"
             class="col-auto d-flex flex-column justify-center pa-0 pr-1">
             <v-btn icon color="success" class="minwidth-0" @click="startJobqueue">
                 <v-icon>{{ mdiPlay }}</v-icon>
@@ -31,7 +31,7 @@
             <v-list>
                 <v-list-item @click="printJob">
                     <v-icon class="mr-1">{{ mdiPlay }}</v-icon>
-                    {{ $t(isLaserMode ? 'LaserJob.Start' : 'JobQueue.StartPrint') }}
+                    {{ $t(isLaserMode ? 'Files.LoadFile' : 'JobQueue.StartPrint') }}
                 </v-list-item>
                 <v-list-item @click="showChangeCountDialog = true">
                     <v-icon class="mr-1">{{ mdiCounter }}</v-icon>
@@ -158,6 +158,7 @@ export default class StatusPanelJobqueueEntry extends Mixins(BaseMixin) {
     }
 
     async printJob() {
+        if (this.isLaserMode) return this.loadLaserFile(this.job.filename)
         try {
             await this.$store.dispatch('server/jobQueue/startJob', this.job.job_id)
         } catch (e) {

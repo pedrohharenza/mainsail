@@ -2,7 +2,7 @@
     <panel :icon="mdiTrayFull" :title="$t('JobQueue.JobQueue')" card-class="jobqueue-panel">
         <template #buttons>
             <v-btn
-                v-if="queueState === 'paused'"
+                v-if="!isLaserMode && queueState === 'paused'"
                 color="success"
                 :loading="loadings.includes('startJobqueue')"
                 icon

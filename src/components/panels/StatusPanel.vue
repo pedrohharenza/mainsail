@@ -315,7 +315,7 @@ export default class StatusPanel extends Mixins(BaseMixin) {
                 click: this.btnClearJob,
             },
             {
-                text: this.$t(this.isLaserMode ? 'LaserJob.Repeat' : 'Panels.StatusPanel.ReprintJob'),
+                text: this.$t(this.isLaserMode ? 'Files.LoadFile' : 'Panels.StatusPanel.ReprintJob'),
                 color: this.modeAccent,
                 icon: mdiPrinter,
                 key: 'statusPrintReprint',
@@ -494,22 +494,13 @@ export default class StatusPanel extends Mixins(BaseMixin) {
         this.loadingClearJob = false
     }
 
-    checkingRepeat = false
     async btnReprintJob() {
-        if (this.checkingRepeat) return
         const filename = this.current_filename
+        if (this.isLaserMode) return this.loadLaserFile(filename)
         try {
-            if (this.isLaserMode) {
-                this.checkingRepeat = true
-                const error = await this.$store.dispatch('files/validateLaserJob', filename)
-                if (error) return this.$toast.error(error)
-                if (!this.isLaserMode || this.current_filename !== filename) return
-            }
             await this.$socket.request('printer.print.start', { filename }, { loading: 'statusPrintReprint' })
         } catch (e) {
             window.console.error('[StatusPanel] Failed to reprint the job', e)
-        } finally {
-            this.checkingRepeat = false
         }
     }
 }

@@ -55,7 +55,8 @@ Select a mode on the dashboard and confirm the change. In Laser mode, click **Ar
 For stationary aiming, select 0.1%, 0.5% or 1% and press **Hold to aim** with the pointer or keyboard
 (Space or Enter). Release to disarm. Each simulated hold expires after five seconds, even if the browser
 disconnects. Arm again for another hold. Jogging and file runs are unavailable during aiming.
-Click the matching sample file and select **Engrave** in laser mode or **Print** in printer mode.
+Click the matching sample file. In laser mode, review the drawing in **Live position**, choose
+**Start engraving** and confirm with **Engrave**. In printer mode, select **Print**.
 Start the job within 60 seconds of arming the laser simulation.
 
 | Mode         | Sample                 |
@@ -115,7 +116,10 @@ an estimate the dashboard waits for progress. ETA uses the same remaining time a
 during pauses. When Klipper reports zero print time for jobs without extrusion, Mainsail
 uses the total job duration minus pauses observed since connecting.
 
-In Laser mode, select an uploaded file from **Live position** or choose **View 2D** in a file's context menu.
+In Laser mode, click a file, choose **Load file** from its context menu, or use **Upload & Load**.
+These actions open the drawing in **Live position**. **Start engraving** is available after the
+preview loads within the XY limits and the laser or simulation is armed. Changing the file or
+G54 origin reloads the preview. Files over 10 MiB or 200,000 plotted moves exceed the preview limit.
 The preview follows the active laser job automatically. The simulator accepts preview uploads up to 10 MiB in
 the G-Code Files root. These files stay in memory until the server restarts. Only built-in samples and
 validated rectangular frame jobs can run.
@@ -134,7 +138,7 @@ after confirmation. It does not start a job. The button stays disabled in offlin
 without synchronized motion and PWM. **Arm simulation** remains separate.
 Motion framing requires an armed motion session and known absolute XY coordinates before engraving.
 
-With synchronized laser motion armed, **Engrave**, **Repeat** and **Upload & Engrave** check the
+With synchronized laser motion armed, confirming **Engrave** checks the
 entire file against the reported XY limits, including travel, relative moves and work offsets.
 If a target is outside those limits, Mainsail reports its line, axis and coordinate. Adjust the
 origin or file placement and retry. Install the matching Klipper fork with laser preflight for

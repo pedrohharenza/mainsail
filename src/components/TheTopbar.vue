@@ -270,13 +270,11 @@ export default class TheTopbar extends Mixins(BaseMixin, ThemeMixin) {
         await this.$store.dispatch('socket/addLoading', { name: 'btnUploadAndStart' })
         const successFiles = []
         for (const file of this.fileUploadAndStart.files) {
-            if (this.isLaserMode) {
-                const error = await this.$store.dispatch('files/validateLaserJob', file)
-                if (error) this.$toast.error(error)
-                if (error || !this.isLaserMode) break
-            }
-            const result = await this.doUploadAndStart(file)
-            successFiles.push(result)
+            const laser = this.isLaserMode
+            const result = await this.doUploadAndStart(file, !laser)
+            if (!result) break
+            if (laser) this.loadLaserFile(result.item?.path ?? file.name)
+            successFiles.push(file.name)
         }
 
         await this.$store.dispatch('socket/removeLoading', { name: 'btnUploadAndStart' })
@@ -289,7 +287,7 @@ export default class TheTopbar extends Mixins(BaseMixin, ThemeMixin) {
         if (successFiles.length && this.currentPage !== '/') await this.$router.push('/')
     }
 
-    doUploadAndStart(file: File) {
+    doUploadAndStart(file: File, start: boolean) {
         const formData = new FormData()
         const filename = file.name
 
@@ -299,9 +297,10 @@ export default class TheTopbar extends Mixins(BaseMixin, ThemeMixin) {
         this.uploadSnackbar.speed = 0
 
         formData.append('file', file, filename)
-        formData.append('print', 'true')
+        if (start) formData.append('print', 'true')
+        else formData.append('root', 'gcodes')
 
-        return new Promise((resolve) => {
+        return new Promise<{ item?: { path?: string } } | null>((resolve) => {
             this.uploadSnackbar.cancelTokenSource = axios.CancelToken.source()
             axios
                 .post(this.apiUrl + '/server/files/upload', formData, {
@@ -315,11 +314,11 @@ export default class TheTopbar extends Mixins(BaseMixin, ThemeMixin) {
                 })
                 .then((result) => {
                     this.uploadSnackbar.status = false
-                    resolve(result.data.result)
+                    resolve(result.data.result ?? result.data)
                 })
                 .catch(() => {
                     this.uploadSnackbar.status = false
-                    this.$store.dispatch('socket/removeLoading', { name: 'btnUploadAndStart' })
+                    resolve(null)
                     const text = this.$t('App.TopBar.CannotUploadTheFile').toString()
                     this.$toast.error(text)
                 })

@@ -71,6 +71,12 @@ export default class StartPrintDialog extends Mixins(BaseMixin, AfcMixin) {
     validationError = ''
     checkId = 0
 
+    @Prop({ type: Boolean, default: false }) readonly laserPreview!: boolean
+
+    beforeDestroy() {
+        this.checkId++
+    }
+
     @VModel({ type: Boolean }) showDialog!: boolean
     @Prop({ required: true, default: '' }) readonly currentPath!: string
     @Prop({ required: true }) readonly file!: FileStateGcodefile
@@ -112,7 +118,8 @@ export default class StartPrintDialog extends Mixins(BaseMixin, AfcMixin) {
     }
 
     async startPrint(filename = '') {
-        if (this.checking) return
+        if (this.checking || this.isLaserMode !== this.laserPreview) return
+        if (this.laserPreview && filename !== this.$store.state.files.laserPreview) return
         if (!filename.includes('/')) {
             filename = `${this.currentPath}/${filename}`
         }
@@ -132,7 +139,8 @@ export default class StartPrintDialog extends Mixins(BaseMixin, AfcMixin) {
             if (
                 !this.showDialog ||
                 !this.isLaserMode ||
-                selected !== this.file ||
+                selected.full_filename !== this.file.full_filename ||
+                filename !== this.$store.state.files.laserPreview ||
                 !this.klipperReadyForGui ||
                 this.printerIsPrinting
             )

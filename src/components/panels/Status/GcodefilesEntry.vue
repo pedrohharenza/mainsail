@@ -3,7 +3,7 @@
         v-longpress:600="showContextMenu"
         class="cursor-pointer"
         @contextmenu="showContextMenu($event)"
-        @click="showPrintDialog = true">
+        @click="clickFile">
         <td class="pr-0 text-center" style="width: 32px">
             <gcodefiles-thumbnail :item="item" @laser-metadata="laserData = $event" />
         </td>
@@ -24,15 +24,17 @@
         </td>
         <v-menu v-model="contextMenuShow" :position-x="contextMenuX" :position-y="contextMenuY" absolute offset-y>
             <v-list>
-                <v-list-item :disabled="printerIsPrinting || !klipperReadyForGui" @click="showPrintDialog = true">
-                    <v-icon class="mr-1">{{ mdiPlay }}</v-icon>
-                    {{ $t(isLaserMode ? 'LaserJob.Start' : 'Files.PrintStart') }}
+                <v-list-item :disabled="printerIsPrinting || !klipperReadyForGui" @click="clickFile()">
+                    <v-icon class="mr-1">{{ isLaserMode ? mdiAxisArrow : mdiPlay }}</v-icon>
+                    {{ $t(isLaserMode ? 'Files.LoadFile' : 'Files.PrintStart') }}
                 </v-list-item>
-                <v-list-item v-if="moonrakerComponents.includes('job_queue')" @click="addToQueue">
+                <v-list-item v-if="!isLaserMode && moonrakerComponents.includes('job_queue')" @click="addToQueue">
                     <v-icon class="mr-1">{{ mdiPlaylistPlus }}</v-icon>
                     {{ $t('Files.AddToQueue') }}
                 </v-list-item>
-                <v-list-item v-if="moonrakerComponents.includes('job_queue')" @click="showAddBatchToQueueDialog = true">
+                <v-list-item
+                    v-if="!isLaserMode && moonrakerComponents.includes('job_queue')"
+                    @click="showAddBatchToQueueDialog = true">
                     <v-icon class="mr-1">{{ mdiPlaylistPlus }}</v-icon>
                     {{ $t('Files.AddBatchToQueue') }}
                 </v-list-item>
@@ -43,9 +45,9 @@
                     <v-icon class="mr-1">{{ mdiFire }}</v-icon>
                     {{ $t('Files.Preheat') }}
                 </v-list-item>
-                <v-list-item :disabled="laserPreview && printerIsPrinting" @click="viewFile">
-                    <v-icon class="mr-1">{{ laserPreview ? mdiAxisArrow : mdiVideo3d }}</v-icon>
-                    {{ $t(laserPreview ? 'Files.View2D' : 'Files.View3D') }}
+                <v-list-item v-if="!isLaserMode" @click="viewFile()">
+                    <v-icon class="mr-1">{{ mdiVideo3d }}</v-icon>
+                    {{ $t('Files.View3D') }}
                 </v-list-item>
                 <v-list-item @click="downloadFile">
                     <v-icon class="mr-1">{{ mdiCloudDownload }}</v-icon>
@@ -212,16 +214,13 @@ export default class StatusPanelGcodefilesEntry extends Mixins(BaseMixin, Contro
         }
     }
 
-    get laserPreview(): boolean {
-        return this.$store.state.printer.machine_mode?.mode === 'laser'
+    clickFile() {
+        if (this.isLaserMode) return this.viewFile()
+        this.showPrintDialog = true
     }
 
     viewFile() {
-        if (this.laserPreview) {
-            this.$store.commit('files/setLaserPreview', this.item.full_filename)
-            this.$store.dispatch('switchToDashboard')
-            return
-        }
+        if (this.isLaserMode) return this.loadLaserFile(this.item.full_filename)
         this.$router.push({ path: '/viewer', query: { filename: 'gcodes/' + this.item.filename } })
     }
 

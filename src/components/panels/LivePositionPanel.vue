@@ -18,23 +18,44 @@
             </v-btn>
         </template>
         <div v-if="laserFilesEnabled" class="px-3 pt-3 text-caption">
-            <v-autocomplete
-                :value="filename"
-                :items="filenames"
-                :label="$t('LivePosition.Open')"
-                :loading="!!request"
-                :prepend-inner-icon="mdiFolderOpenOutline"
-                :disabled="!!jobFile"
-                color="secondary"
-                item-color="secondary"
-                dense
-                outlined
-                clearable
-                hide-details
-                class="mb-2"
-                @change="selectFile" />
+            <div class="file-actions mb-2">
+                <v-autocomplete
+                    :value="filename"
+                    :items="filenames"
+                    :label="$t('LivePosition.Open')"
+                    :loading="!!request"
+                    :prepend-inner-icon="mdiFolderOpenOutline"
+                    :disabled="!!jobFile"
+                    color="secondary"
+                    item-color="secondary"
+                    dense
+                    outlined
+                    clearable
+                    hide-details
+                    @change="selectFile" />
+                <v-btn
+                    class="start-engraving"
+                    color="secondary"
+                    depressed
+                    :disabled="!canEngrave"
+                    @click="confirmStart = true">
+                    <v-icon left>{{ mdiPlay }}</v-icon>
+                    {{ $t('LaserJob.Start') }}
+                </v-btn>
+            </div>
+            <start-print-dialog
+                v-if="confirmStart && canEngrave && selectedFile"
+                v-model="confirmStart"
+                :file="selectedFile"
+                current-path=""
+                laser-preview />
             <div v-if="error" role="alert" class="warning--text">
                 {{ $t('LivePosition.' + error.error, { line: error.line }) }}
+            </div>
+            <div
+                v-else-if="path && !jobFile && !outside && !$store.state.printer.laser?.armed"
+                class="text-center text--secondary">
+                {{ $t('LivePosition.ArmToStart') }}
             </div>
             <div v-if="path" class="d-flex justify-center flex-wrap">
                 <strong v-if="path.g54Origin" class="mr-3">G54</strong>
@@ -59,7 +80,7 @@
             <svg
                 ref="plot"
                 class="plot"
-                :class="{ zoomed: zoom > 1 }"
+                :class="{ zoomed: zoom > 1, 'laser-plot': laserFilesEnabled }"
                 :viewBox="'0 0 400 ' + (view.bottom + 32)"
                 role="img"
                 :aria-label="$t('LivePosition.Headline')"
@@ -195,7 +216,8 @@ import { Component, Prop, Watch } from 'vue-property-decorator'
 import axios from 'axios'
 import { escapePath } from '@/plugins/helpers'
 import type { FileStateGcodefile } from '@/store/files/types'
-import { mdiFolderOpenOutline } from '@mdi/js'
+import StartPrintDialog from '@/components/dialogs/StartPrintDialog.vue'
+import { mdiPlay, mdiFolderOpenOutline } from '@mdi/js'
 import { simulatedSegment, type LaserPath, type PreviewResult } from './laserPath'
 import { mdiAxisArrow, mdiFitToScreenOutline, mdiMagnifyMinusOutline, mdiMagnifyPlusOutline } from '@mdi/js'
 import BaseMixin from '@/components/mixins/base'
@@ -203,11 +225,39 @@ import Panel from '@/components/ui/Panel.vue'
 import LaserFrameControl from './LaserFrameControl.vue'
 import { grid, viewport, workArea, type Point } from './livePosition'
 
-@Component({ components: { Panel, LaserFrameControl } })
+@Component({ components: { Panel, LaserFrameControl, StartPrintDialog } })
 export default class LivePositionPanel extends BaseMixin {
     @Prop({ required: true }) readonly mode!: 'laser' | 'cnc'
     @Prop({ type: Boolean, default: false }) readonly preview!: boolean
     readonly mdiAxisArrow = mdiAxisArrow
+    readonly mdiPlay = mdiPlay
+    confirmStart = false
+    loadedVersion = ''
+
+    get selectedFile() {
+        return this.machineFiles.find((item) => item.full_filename === this.filename)
+    }
+
+    get canEngrave(): boolean {
+        return !!(
+            this.laserFilesEnabled &&
+            this.selectedFile &&
+            this.view &&
+            this.path &&
+            this.loadedVersion === this.fileVersion &&
+            !this.request &&
+            !this.error &&
+            !this.outside &&
+            !this.printerIsPrinting &&
+            this.klipperReadyForGui &&
+            this.$store.state.printer.laser?.armed
+        )
+    }
+
+    @Watch('canEngrave')
+    onReadyChanged(ready: boolean) {
+        if (!ready) this.confirmStart = false
+    }
     readonly mdiFolderOpenOutline = mdiFolderOpenOutline
     request: AbortController | null = null
     worker: Worker | null = null
@@ -273,7 +323,7 @@ export default class LivePositionPanel extends BaseMixin {
     }
 
     get fileVersion(): string {
-        const file = this.machineFiles.find((item) => item.full_filename === this.filename)
+        const file = this.selectedFile
         return JSON.stringify([this.filename, file?.modified, file?.size, this.$store.state.printer.laser?.g54_origin])
     }
 
@@ -291,6 +341,9 @@ export default class LivePositionPanel extends BaseMixin {
     @Watch('fileVersion', { immediate: true })
     async loadFile() {
         this.cancelLoad()
+        this.confirmStart = false
+        this.loadedVersion = ''
+        const version = this.fileVersion
         this.path = null
         this.error = null
         const filename = this.filename
@@ -307,12 +360,13 @@ export default class LivePositionPanel extends BaseMixin {
         const request = new AbortController()
         this.request = request
         const finish = (result: PreviewResult) => {
-            if (request.signal.aborted) return
+            if (request.signal.aborted || version !== this.fileVersion) return
             this.cancelLoad()
             if ('error' in result) this.error = result
             else {
                 this.zoom = 1
                 this.path = result
+                this.loadedVersion = version
             }
         }
         try {
@@ -445,6 +499,9 @@ export default class LivePositionPanel extends BaseMixin {
 </script>
 
 <style scoped>
+.live-position-panel {
+    scroll-margin-top: 72px;
+}
 .legend {
     display: inline-block;
     width: 20px;
@@ -455,6 +512,22 @@ export default class LivePositionPanel extends BaseMixin {
 .travel {
     border-top-style: dashed;
     opacity: 0.6;
+}
+.file-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.file-actions .v-input {
+    flex: 1 1 210px;
+    min-width: 0;
+}
+.start-engraving {
+    flex: 1 0 auto;
+}
+.plot.laser-plot {
+    max-width: 760px;
 }
 .plot {
     display: block;

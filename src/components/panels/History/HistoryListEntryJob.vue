@@ -92,15 +92,17 @@
                 <v-list-item
                     v-if="item.exists && file"
                     :disabled="printerIsPrinting || !klipperReadyForGui"
-                    @click="startPrintDialogBool = true">
+                    @click="isLaserMode ? loadLaserFile(item.filename) : (startPrintDialogBool = true)">
                     <v-icon class="mr-1">{{ mdiPrinter }}</v-icon>
-                    {{ $t(isLaserMode ? 'LaserJob.Repeat' : 'History.Reprint') }}
+                    {{ $t(isLaserMode ? 'Files.LoadFile' : 'History.Reprint') }}
                 </v-list-item>
-                <v-list-item v-if="item.exists && isJobQueueAvailable" @click="addToQueue">
+                <v-list-item v-if="item.exists && !isLaserMode && isJobQueueAvailable" @click="addToQueue">
                     <v-icon class="mr-1">{{ mdiPlaylistPlus }}</v-icon>
                     {{ $t('Files.AddToQueue') }}
                 </v-list-item>
-                <v-list-item v-if="item.exists && isJobQueueAvailable" @click="addBatchToQueueDialogBool = true">
+                <v-list-item
+                    v-if="item.exists && !isLaserMode && isJobQueueAvailable"
+                    @click="addBatchToQueueDialogBool = true">
                     <v-icon class="mr-1">{{ mdiPlaylistPlus }}</v-icon>
                     {{ $t('Files.AddBatchToQueue') }}
                 </v-list-item>

@@ -1,6 +1,6 @@
 <template>
-    <div>
-        <v-card v-if="machine" class="mb-3 mb-md-6 pa-2">
+    <div class="machine-panels">
+        <v-card v-if="machine" class="machine-selector mb-3 mb-md-6 pa-2">
             <div class="mode-buttons" role="group" :aria-label="$t('MachineMode.Active')">
                 <v-btn
                     v-for="item in modes"

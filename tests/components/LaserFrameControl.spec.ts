@@ -73,6 +73,40 @@ describe('laser framing dashboard', () => {
         return { api, printer, request, error, buttons }
     }
 
+    it('requires a current, in-bounds preview before enabling engraving', async () => {
+        const filename = 'laser-joins.gcode'
+        const workers: Array<{ onmessage: (event: { data: ReturnType<typeof parseLaserPath> }) => void }> = []
+        vi.spyOn(axios, 'get').mockResolvedValue({ data: new Blob() })
+        vi.stubGlobal(
+            'Worker',
+            class {
+                onmessage!: (event: { data: ReturnType<typeof parseLaserPath> }) => void
+                postMessage() {
+                    workers.push(this)
+                }
+                terminate() {}
+            }
+        )
+        const { api, printer } = mount(false, true, filename)
+        const start = () => vm.$el.querySelector<HTMLButtonElement>('.start-engraving')!
+        await vi.waitFor(() => expect(workers).toHaveLength(1))
+        api.machine.script('ARM_LASER')
+        await Vue.nextTick()
+        expect(start().disabled).toBe(true)
+        const valid = parseLaserPath(files.get(filename)!)
+        workers[0].onmessage({ data: valid })
+        await Vue.nextTick()
+        expect(start().disabled).toBe(false)
+        printer.laser.g54_origin = [70, 0]
+        await vi.waitFor(() => expect(workers).toHaveLength(2))
+        expect(start().disabled).toBe(true)
+        workers[0].onmessage({ data: valid })
+        workers[1].onmessage({ data: parseLaserPath(files.get(filename)!, [70, 0]) })
+        await Vue.nextTick()
+        expect(start().disabled).toBe(true)
+        expect(api.machine.running).toBe(false)
+    })
+
     it('updates the loaded G54 drawing and frame when the origin changes', async () => {
         const filename = 'laser-g54.gcode'
         vi.spyOn(axios, 'get').mockResolvedValue({ data: new Blob() })

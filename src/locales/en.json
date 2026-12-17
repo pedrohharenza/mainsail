@@ -299,6 +299,7 @@
         "LastStartTime": "Last Start Time",
         "LastTotalDuration": "Last Total Duration",
         "LayerHeight": "Layer Height",
+        "LoadFile": "Load file",
         "Name": "Name",
         "NewDirectory": "New Directory",
         "NozzleDiameter": "Nozzle Diameter",
@@ -324,7 +325,6 @@
         "Total": "Total",
         "UploadFile": "Upload File",
         "Used": "Used",
-        "View2D": "View 2D",
         "View3D": "View 3D"
     },
     "FullscreenUpload": {
@@ -535,9 +535,10 @@
         "Start": "Start engraving",
         "Time": "Engraving time",
         "Total": "Total",
-        "Upload": "Upload & Engrave"
+        "Upload": "Upload & Load"
     },
     "LivePosition": {
+        "ArmToStart": "Review the preview, then arm simulation or laser motion in the Laser panel.",
         "Bounds": "Part of the path is outside the work area and is hidden.",
         "Empty": "No XY movements found.",
         "Engraving": "Engraving",

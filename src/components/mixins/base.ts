@@ -11,6 +11,16 @@ export default class BaseMixin extends Vue {
         return this.$store.state.printer?.machine_mode?.mode === 'laser'
     }
 
+    loadLaserFile(filename: string) {
+        if (!this.isLaserMode || this.printerIsPrinting || !filename) return
+        const name = 'live-position-panel'
+        if (!this.$store.getters['gui/getPanelExpand'](name, this.viewport))
+            this.$store.dispatch('gui/saveExpandPanel', { name, viewport: this.viewport, value: true })
+        this.$store.commit('files/setLaserPreview', filename)
+        this.$store.dispatch('switchToDashboard')
+        this.$nextTick(() => document.querySelector('.live-position-panel')?.scrollIntoView({ block: 'start' }))
+    }
+
     get isSimulator(): boolean {
         return import.meta.env.DEV && import.meta.env.SIMULATOR === true
     }
