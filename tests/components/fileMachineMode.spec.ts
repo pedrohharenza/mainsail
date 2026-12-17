@@ -1,9 +1,26 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getFileMachineMode, parseMachineMode } from '@/store/files/machineMode'
+import { getFileMachineMode, getFileHeader, parseFileHeader, parseMachineMode } from '@/store/files/machineMode'
 import { files } from '../../simulator/moonraker'
 
 describe('G-code file icons', () => {
     afterEach(() => vi.unstubAllGlobals())
+
+    it('reads optional laser properties only from leading laser comments', () => {
+        expect(parseFileHeader(files.get('laser-outline.gcode')!).laser).toEqual({
+            generator: 'Mainsail Simulator',
+            material: 'Plywood',
+            width: 100,
+            height: 100,
+            estimatedTime: 10,
+            passes: 1,
+            maxPower: 50,
+            speed: 3000,
+        })
+        expect(parseFileHeader('; MACHINE_MODE: CNC\n; WIDTH: 40').laser).toBeUndefined()
+        const header =
+            '; machine_mode: laser\n; WIDTH: -5\n; PASSES: 1.5\n; MAX_POWER: 120\n; estimated_time: 32.5\nG90\n; MATERIAL: hidden'
+        expect(parseFileHeader(header).laser).toEqual({ estimatedTime: 32.5 })
+    })
 
     it('matches the simulator examples without changing printer files', () => {
         expect(parseMachineMode(files.get('laser-outline.gcode')!)).toBe('laser')
@@ -28,6 +45,7 @@ describe('G-code file icons', () => {
         const first = getFileMachineMode('/job', 12, 100)
         expect(getFileMachineMode('/job', 12, 100)).toBe(first)
         expect(await first).toBe('laser')
+        expect((await getFileHeader('/job', 12, 100))?.laser).toEqual({})
         expect(fetch).toHaveBeenCalledWith('/job', expect.objectContaining({ headers: { Range: 'bytes=0-1023' } }))
         expect(await getFileMachineMode('/job', 13, 100)).toBe('cnc')
         expect(fetch).toHaveBeenCalledTimes(2)

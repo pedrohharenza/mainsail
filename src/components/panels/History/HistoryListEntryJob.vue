@@ -94,7 +94,7 @@
                     :disabled="printerIsPrinting || !klipperReadyForGui"
                     @click="startPrintDialogBool = true">
                     <v-icon class="mr-1">{{ mdiPrinter }}</v-icon>
-                    {{ $t('History.Reprint') }}
+                    {{ $t(isLaserMode ? 'LaserJob.Repeat' : 'History.Reprint') }}
                 </v-list-item>
                 <v-list-item v-if="item.exists && isJobQueueAvailable" @click="addToQueue">
                     <v-icon class="mr-1">{{ mdiPlaylistPlus }}</v-icon>

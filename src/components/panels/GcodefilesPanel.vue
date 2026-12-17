@@ -44,7 +44,7 @@
             <template #context-menu="{ item }">
                 <v-list-item :disabled="!canStartPrint" @click="openStartPrintDialog(item)">
                     <v-icon class="mr-1">{{ mdiPlay }}</v-icon>
-                    {{ $t('Files.PrintStart') }}
+                    {{ $t(isLaserMode ? 'LaserJob.Start' : 'Files.PrintStart') }}
                 </v-list-item>
                 <template v-if="existsJobQueue">
                     <v-list-item @click="addToQueue(item)">
@@ -57,7 +57,7 @@
                     </v-list-item>
                 </template>
                 <v-list-item
-                    v-if="item.preheat_gcode !== null"
+                    v-if="!isLaserMode && item.preheat_gcode !== null"
                     :disabled="printerIsBusy"
                     @click="doSend(item.preheat_gcode)">
                     <v-icon class="mr-1">{{ mdiFire }}</v-icon>

@@ -7,19 +7,21 @@
         @keydown.esc="closeDialog">
         <v-card>
             <start-print-dialog-thumbnail :file="file" :current-path="currentPath" />
-            <v-card-title class="text-h5">{{ $t('Dialogs.StartPrint.Headline') }}</v-card-title>
+            <v-card-title class="text-h5">
+                {{ $t(isLaserMode ? 'LaserJob.Start' : 'Dialogs.StartPrint.Headline') }}
+            </v-card-title>
             <v-card-text class="pb-0">
                 <p class="body-2">
                     {{ question }}
                 </p>
             </v-card-text>
-            <start-print-dialog-afc v-if="afcExists" :file="file" />
-            <start-print-dialog-mmu v-else-if="existsMmu" :file="file" />
-            <start-print-dialog-spoolman v-else-if="existsSpoolman" :file="file" />
+            <start-print-dialog-afc v-if="!isLaserMode && afcExists" :file="file" />
+            <start-print-dialog-mmu v-else-if="!isLaserMode && existsMmu" :file="file" />
+            <start-print-dialog-spoolman v-else-if="!isLaserMode && existsSpoolman" :file="file" />
             <start-print-dialog-timelapse v-if="existsTimelapse" />
             <v-divider v-if="showDivider" class="my-0" />
             <v-card-actions>
-                <v-tooltip v-if="afcExists" top>
+                <v-tooltip v-if="!isLaserMode && afcExists" top>
                     <template #activator="{ on, attrs }">
                         <v-btn
                             icon
@@ -41,7 +43,7 @@
                     text
                     :disabled="printerIsPrinting || !klipperReadyForGui"
                     @click="startPrint(file.filename)">
-                    {{ $t('Dialogs.StartPrint.Print') }}
+                    {{ $t(isLaserMode ? 'LaserJob.Engrave' : 'Dialogs.StartPrint.Print') }}
                 </v-btn>
             </v-card-actions>
         </v-card>
@@ -95,6 +97,7 @@ export default class StartPrintDialog extends Mixins(BaseMixin, AfcMixin) {
     }
 
     get question() {
+        if (this.isLaserMode) return this.$t('LaserJob.Confirm', { filename: this.file?.filename ?? '' })
         if (this.active_spool)
             return this.$t('Dialogs.StartPrint.DoYouWantToStartFilenameFilament', {
                 filename: this.file?.filename ?? 'unknown',

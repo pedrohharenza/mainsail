@@ -3,6 +3,7 @@ import { ActionTree } from 'vuex'
 import axios from 'axios'
 import i18n from '@/plugins/i18n'
 import { escapePath } from '@/plugins/helpers'
+import { getFileHeader } from './machineMode'
 import { RootState } from '@/store/types'
 import { FileRolloverApplication, FileState, FileStateDirectory, FileUploadItem } from '@/store/files/types'
 import { themeDir } from '@/store/variables'
@@ -279,11 +280,22 @@ export const actions: ActionTree<FileState, RootState> = {
     },
 
     /** Stores metadata and updates the current print file, if it is the printed file. */
-    storeMetadata({ commit, rootState }, metadata: GcodeMetadata): void {
+    async storeMetadata({ commit, rootState, rootGetters }, metadata: GcodeMetadata): Promise<void> {
         commit('setMetadata', [metadata])
 
         if (metadata.filename !== rootState.printer?.print_stats?.filename) return
         commit('printer/setCurrentFile', metadata, { root: true })
+        const printer = rootState.printer
+        if (printer.machine_mode?.mode !== 'laser') return
+        const current = printer.current_file
+        const url = rootGetters['socket/getUrl'] + '/server/files/gcodes/' + escapePath(metadata.filename)
+        const header = await getFileHeader(url, new Date(metadata.modified * 1000).getTime(), metadata.size)
+        if (
+            header?.laser &&
+            current === rootState.printer.current_file &&
+            metadata.filename === rootState.printer.print_stats?.filename
+        )
+            commit('printer/setCurrentFile', { ...metadata, laser: header.laser }, { root: true })
     },
 
     /** @param path path of the new directory, starting with the root */

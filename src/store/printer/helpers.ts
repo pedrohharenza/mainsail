@@ -143,6 +143,15 @@ export const sortMiscellaneous = (a: PrinterStateMiscellaneous, b: PrinterStateM
     return 0
 }
 
+// Prefer the generator at startup, then give measured file progress more weight.
+export function laserRemaining(elapsed: number, progress: number, estimate?: number): number {
+    if (progress >= 1) return 0
+    const predicted = estimate && estimate > elapsed ? estimate - elapsed : 0
+    if (progress <= 0 || elapsed <= 0) return Math.round(predicted)
+    const measured = elapsed / progress - elapsed
+    return Math.round(predicted ? predicted * (1 - progress) + measured * progress : measured)
+}
+
 /** Averages the remaining times, that are selected in the GUI settings and available */
 export const averageTimes = (times: Record<string, number>, selected: string[]): number => {
     const values = selected.map((type) => times[type] ?? 0).filter((time) => time > 0)

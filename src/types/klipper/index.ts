@@ -140,6 +140,8 @@ export type KlipperPrinterObjectMap = {
         source?: string | null
         move_count?: number
         preview_position?: number[]
+        preview_speed?: number
+        current_pass?: number
         preview_resume_remaining?: number | null
         last_move?: { duration: number } | null
     }

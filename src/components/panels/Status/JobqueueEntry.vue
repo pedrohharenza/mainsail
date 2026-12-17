@@ -7,14 +7,18 @@
             <v-icon class="handle">{{ mdiDragVertical }}</v-icon>
         </v-col>
         <v-col class="col-auto d-flex flex-column justify-center pr-0 py-0">
-            <gcodefiles-thumbnail :item="job" />
+            <gcodefiles-thumbnail :item="job" @laser-metadata="laserData = $event" />
         </v-col>
         <v-col class="py-1" style="min-width: 0; font-size: 0.875em">
             <div class="text-truncate">
                 <strong v-if="job.combinedIds.length">{{ job.combinedIds.length + 1 }}x</strong>
                 {{ job.filename }}
             </div>
-            <small v-if="description" class="text-truncate">{{ description }}</small>
+            <laser-file-summary
+                v-if="isLaserMode && laserData"
+                :data="laserData"
+                :estimate="job.metadata?.estimated_time" />
+            <small v-else-if="!isLaserMode && description" class="text-truncate">{{ description }}</small>
         </v-col>
         <v-col
             v-if="showPrintButton && !printerIsPrinting"
@@ -27,7 +31,7 @@
             <v-list>
                 <v-list-item @click="printJob">
                     <v-icon class="mr-1">{{ mdiPlay }}</v-icon>
-                    {{ $t('JobQueue.StartPrint') }}
+                    {{ $t(isLaserMode ? 'LaserJob.Start' : 'JobQueue.StartPrint') }}
                 </v-list-item>
                 <v-list-item @click="showChangeCountDialog = true">
                     <v-icon class="mr-1">{{ mdiCounter }}</v-icon>
@@ -51,10 +55,12 @@ import BaseMixin from '@/components/mixins/base'
 import { ServerJobQueueStateJob } from '@/store/server/jobQueue/types'
 import { mdiCloseThick, mdiCounter, mdiDragVertical, mdiPlay, mdiPlaylistRemove } from '@mdi/js'
 import GcodefilesThumbnail from '@/components/panels/Gcodefiles/GcodefilesThumbnail.vue'
+import type { LaserMetadata } from '@/store/files/machineMode'
+import LaserFileSummary from './LaserFileSummary.vue'
 import { CLOSE_CONTEXT_MENU, EventBus } from '@/plugins/eventBus'
 
 @Component({
-    components: { GcodefilesThumbnail },
+    components: { GcodefilesThumbnail, LaserFileSummary },
 })
 export default class StatusPanelJobqueueEntry extends Mixins(BaseMixin) {
     mdiCloseThick = mdiCloseThick
@@ -64,6 +70,7 @@ export default class StatusPanelJobqueueEntry extends Mixins(BaseMixin) {
     mdiPlaylistRemove = mdiPlaylistRemove
 
     @Prop({ type: Object, required: true }) job!: ServerJobQueueStateJob
+    laserData: LaserMetadata | null = null
     @Prop({ type: Boolean, default: false }) showPrintButton!: boolean
     @Prop({ type: Boolean, default: false }) showHandle!: boolean
 

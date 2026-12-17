@@ -13,6 +13,7 @@ import {
 } from '@/store/printer/types'
 import {
     averageTimes,
+    laserRemaining,
     CONTROLLABLE_FANS,
     DEFAULT_MAX_TEMP,
     EXTRUDER_SETTINGS,
@@ -61,6 +62,8 @@ import { RootState } from '@/store/types'
 export const getters: GetterTree<PrinterState, RootState> = {
     /** Print progress (0 to 1), calculated with the method selected in the GUI settings */
     printPercent: (state, getters, rootState): number => {
+        if (state.machine_mode?.mode === 'laser')
+            return state.print_stats?.state === 'complete' ? 1 : getters.printPercentByFilePositionRelative
         const type = rootState.gui?.general?.calcPrintProgress ?? 'file-relative'
 
         switch (type) {
@@ -422,8 +425,24 @@ export const getters: GetterTree<PrinterState, RootState> = {
         return Math.round(estimatedTime - printDuration)
     },
 
+    laserElapsed: (state): number => {
+        const stats = state.print_stats
+        if (stats && stats.print_duration > 0.001) return stats.print_duration
+        const pause = state.laserPause
+        return Math.max(0, (pause?.started ?? stats?.total_duration ?? 0) - (pause?.duration ?? 0))
+    },
+
     /** Average remaining print time in seconds, of the methods selected in the GUI settings (0 if unknown) */
     estimatedTimeAvg: (_state, getters, rootState): number => {
+        if (_state.machine_mode?.mode === 'laser') {
+            const file = _state.current_file
+            const stats = _state.print_stats
+            const estimate =
+                file && file.filename === stats?.filename
+                    ? (file.laser?.estimatedTime ?? file.estimated_time)
+                    : undefined
+            return laserRemaining(getters.laserElapsed, getters.printPercent, estimate)
+        }
         const selected = (rootState.gui?.general?.calcEstimateTime ?? []).filter((type: string) =>
             ['file', 'filament'].includes(type)
         )
@@ -433,6 +452,10 @@ export const getters: GetterTree<PrinterState, RootState> = {
 
     /** Estimated end of the print as a timestamp in ms, of the methods selected in the GUI settings (0 if unknown) */
     estimatedTimeEta: (_state, getters, rootState): number => {
+        if (_state.machine_mode?.mode === 'laser')
+            return _state.print_stats?.state === 'printing' && getters.estimatedTimeAvg > 0
+                ? Date.now() + getters.estimatedTimeAvg * 1000
+                : 0
         const times = {
             file: getters.estimatedTimeFile,
             filament: getters.estimatedTimeFilament,

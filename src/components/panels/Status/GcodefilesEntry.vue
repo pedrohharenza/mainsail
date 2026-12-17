@@ -5,11 +5,12 @@
         @contextmenu="showContextMenu($event)"
         @click="showPrintDialog = true">
         <td class="pr-0 text-center" style="width: 32px">
-            <gcodefiles-thumbnail :item="item" />
+            <gcodefiles-thumbnail :item="item" @laser-metadata="laserData = $event" />
         </td>
         <td class="pr-2">
             <div class="d-block text-truncate" :style="styleContentTdWidth">{{ item.filename }}</div>
-            <small v-if="existsMetadata">{{ description }}</small>
+            <laser-file-summary v-if="isLaserMode && laserData" :data="laserData" :estimate="item.estimated_time" />
+            <small v-else-if="!isLaserMode && existsMetadata">{{ description }}</small>
         </td>
         <td>
             <v-tooltip v-if="item.last_status" top>
@@ -25,7 +26,7 @@
             <v-list>
                 <v-list-item :disabled="printerIsPrinting || !klipperReadyForGui" @click="showPrintDialog = true">
                     <v-icon class="mr-1">{{ mdiPlay }}</v-icon>
-                    {{ $t('Files.PrintStart') }}
+                    {{ $t(isLaserMode ? 'LaserJob.Start' : 'Files.PrintStart') }}
                 </v-list-item>
                 <v-list-item v-if="moonrakerComponents.includes('job_queue')" @click="addToQueue">
                     <v-icon class="mr-1">{{ mdiPlaylistPlus }}</v-icon>
@@ -36,7 +37,7 @@
                     {{ $t('Files.AddBatchToQueue') }}
                 </v-list-item>
                 <v-list-item
-                    v-if="item.preheat_gcode !== null"
+                    v-if="!isLaserMode && item.preheat_gcode !== null"
                     :disabled="['error', 'printing', 'paused'].includes(printer_state)"
                     @click="doSend(item.preheat_gcode)">
                     <v-icon class="mr-1">{{ mdiFire }}</v-icon>
@@ -98,10 +99,13 @@ import { convertPrintStatusIcon, convertPrintStatusIconColor, escapePath, format
 import GcodefilesThumbnail from '@/components/panels/Gcodefiles/GcodefilesThumbnail.vue'
 import { CLOSE_CONTEXT_MENU, EventBus } from '@/plugins/eventBus'
 import { joinPath, splitPath } from '@/store/files/helpers'
+import type { LaserMetadata } from '@/store/files/machineMode'
+import LaserFileSummary from './LaserFileSummary.vue'
 
 @Component({
     components: {
         GcodefilesThumbnail,
+        LaserFileSummary,
         Panel,
         StartPrintDialog,
         AddBatchToQueueDialog,
@@ -121,6 +125,7 @@ export default class StatusPanelGcodefilesEntry extends Mixins(BaseMixin, Contro
     mdiDelete = mdiDelete
 
     @Prop({ type: Object, required: true }) item!: FileStateGcodefile
+    laserData: LaserMetadata | null = null
     @Prop({ type: Number, required: true }) contentTdWidth!: number
 
     contextMenuShow = false

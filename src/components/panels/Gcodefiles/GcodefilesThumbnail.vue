@@ -61,7 +61,7 @@ import {
     thumbnailSmallMax,
     thumbnailSmallMin,
 } from '@/store/variables'
-import { getFileMachineMode, type FileMachineMode } from '@/store/files/machineMode'
+import { getFileHeader, type FileMachineMode } from '@/store/files/machineMode'
 import { escapePath } from '@/plugins/helpers'
 import { ServerJobQueueStateJob } from '@/store/server/jobQueue/types'
 import type { GcodeThumbnail } from '@/types/moonraker/FileManagerRPC'
@@ -94,9 +94,12 @@ export default class GcodefilesThumbnail extends Mixins(BaseMixin) {
     async updateFileMode() {
         const source = this.headerSource
         this.fileMode = null
+        this.$emit('laser-metadata', null)
         if (!source) return
-        const mode = await getFileMachineMode(source.url, source.modified, source.size)
-        if (source === this.headerSource) this.fileMode = mode
+        const header = await getFileHeader(source.url, source.modified, source.size)
+        if (source !== this.headerSource) return
+        this.fileMode = header?.mode ?? null
+        this.$emit('laser-metadata', header?.laser ?? null)
     }
 
     get bigThumbnailBackground() {

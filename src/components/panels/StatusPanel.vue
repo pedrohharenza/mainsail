@@ -223,6 +223,11 @@ export default class StatusPanel extends Mixins(BaseMixin) {
     }
 
     get printerStateOutput() {
+        if (this.isLaserMode) {
+            if (this.printer_state === 'printing') return this.printPercent + '% ' + this.$t('LaserJob.Engraving')
+            if (this.printer_state === 'complete') return this.$t('LaserJob.Complete')
+            if (this.printer_state === 'cancelled') return this.$t('LaserJob.Cancelled')
+        }
         if (this.printer_state !== '') {
             const idle_timeout_state = this.$store.state.printer.idle_timeout?.state
 
@@ -243,7 +248,7 @@ export default class StatusPanel extends Mixins(BaseMixin) {
     get toolbarButtons() {
         return [
             {
-                text: this.$t('Panels.StatusPanel.PausePrint'),
+                text: this.$t(this.isLaserMode ? 'LaserJob.Pause' : 'Panels.StatusPanel.PausePrint'),
                 color: 'warning',
                 icon: mdiPause,
                 key: 'statusPrintPause',
@@ -252,7 +257,7 @@ export default class StatusPanel extends Mixins(BaseMixin) {
                 click: this.btnPauseJob,
             },
             {
-                text: this.$t('Panels.StatusPanel.ResumePrint'),
+                text: this.$t(this.isLaserMode ? 'LaserJob.Resume' : 'Panels.StatusPanel.ResumePrint'),
                 color: 'success',
                 icon: mdiPlay,
                 key: 'statusPrintResume',
@@ -261,7 +266,7 @@ export default class StatusPanel extends Mixins(BaseMixin) {
                 click: this.btnResumeJob,
             },
             {
-                text: this.$t('Panels.StatusPanel.CancelPrint'),
+                text: this.$t(this.isLaserMode ? 'LaserJob.Cancel' : 'Panels.StatusPanel.CancelPrint'),
                 color: 'error',
                 icon: mdiStop,
                 key: 'statusPrintCancel',
@@ -301,7 +306,7 @@ export default class StatusPanel extends Mixins(BaseMixin) {
                 click: this.btnPauseAtLayer,
             },
             {
-                text: this.$t('Panels.StatusPanel.ClearPrintStats'),
+                text: this.$t(this.isLaserMode ? 'LaserJob.Clear' : 'Panels.StatusPanel.ClearPrintStats'),
                 color: this.modeAccent,
                 icon: mdiBroom,
                 key: 'statusPrintClear',
@@ -310,7 +315,7 @@ export default class StatusPanel extends Mixins(BaseMixin) {
                 click: this.btnClearJob,
             },
             {
-                text: this.$t('Panels.StatusPanel.ReprintJob'),
+                text: this.$t(this.isLaserMode ? 'LaserJob.Repeat' : 'Panels.StatusPanel.ReprintJob'),
                 color: this.modeAccent,
                 icon: mdiPrinter,
                 key: 'statusPrintReprint',

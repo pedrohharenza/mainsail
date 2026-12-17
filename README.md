@@ -55,7 +55,8 @@ Select a mode on the dashboard and confirm the change. In Laser mode, click **Ar
 For stationary aiming, select 0.1%, 0.5% or 1% and press **Hold to aim** with the pointer or keyboard
 (Space or Enter). Release to disarm. Each simulated hold expires after five seconds, even if the browser
 disconnects. Arm again for another hold. Jogging and file runs are unavailable during aiming.
-Click the matching sample file and select **Print** within 60 seconds of arming.
+Click the matching sample file and select **Engrave** in laser mode or **Print** in printer mode.
+Start the job within 60 seconds of arming the laser simulation.
 
 | Mode         | Sample                 |
 | ------------ | ---------------------- |
@@ -84,7 +85,35 @@ Try jogging the toolhead, sending `M114` from the console, pausing a job, or ope
 The sidebar uses the existing viewer in all modes. CNC support here simulates motion only.
 
 To show a red laser or green drill icon in the file list, put `; MACHINE_MODE: LASER` or `; MACHINE_MODE: CNC`
-in the first line of your G-code. This label only controls the icon. Untagged files keep their usual thumbnails.
+in the first line of your G-code. Untagged files keep their usual thumbnails. The tag does not switch modes or arm the laser.
+
+### Laser dashboard metadata
+
+The laser dashboard reads optional comments from the first 1,024 bytes, before the first command.
+For example, the outline sample includes these fields.
+
+```gcode
+; MACHINE_MODE: LASER
+; GENERATOR: Mainsail Simulator
+; MATERIAL: Plywood
+; WIDTH: 100
+; HEIGHT: 100
+; ESTIMATED_TIME: 10
+; PASSES: 1
+; MAX_POWER: 50
+; SPEED: 3000
+```
+
+Dimensions are in mm, estimated time in seconds, maximum power in percent and speed in mm/min.
+These values describe the file and never change machine settings. Hover over the file summary
+to see the generator, material, maximum power and speed. For multiple passes, the dashboard
+shows the total unless the controller also reports `laser.current_pass`.
+
+The initial estimate comes from the header or Moonraker metadata. As the file advances, the
+fraction processed determines the weight given to the measured progress estimate. Without
+an estimate the dashboard waits for progress. ETA uses the same remaining time and hides
+during pauses. When Klipper reports zero print time for jobs without extrusion, Mainsail
+uses the total job duration minus pauses observed since connecting.
 
 In Laser mode, select an uploaded file from **Live position** or choose **View 2D** in a file's context menu.
 The preview follows the active laser job automatically. The simulator accepts preview uploads up to 10 MiB in

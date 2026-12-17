@@ -5,7 +5,7 @@
         </v-col>
         <v-col class="py-2" style="min-width: 0; font-size: 0.875em">
             <div class="text-truncate">{{ headline }}</div>
-            <small class="text-truncate">{{ description }}</small>
+            <small v-if="!isLaserMode" class="text-truncate">{{ description }}</small>
         </v-col>
     </v-row>
 </template>

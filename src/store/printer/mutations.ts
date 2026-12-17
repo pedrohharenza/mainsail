@@ -32,6 +32,8 @@ export const mutations: MutationTree<PrinterState> = {
      */
     setStatus(state, status: PrinterObjectsStatus): void {
         const previousMode = state.machine_mode?.mode
+        const previousDuration = state.print_stats?.total_duration ?? 0
+        const previousFile = state.print_stats?.filename
         Object.entries(status).forEach(([key, value]) => {
             const current = state[key]
             if (!isPlainObject(value)) {
@@ -52,6 +54,24 @@ export const mutations: MutationTree<PrinterState> = {
 
         // Capture the reference after merging the whole update, independently of dashboard mounting.
         const mode = state.machine_mode?.mode
+        // Without extrusion Klipper keeps print_duration at zero, so account
+        // for observed pauses in the job's wall clock instead.
+        const stats = state.print_stats
+        if (
+            state.laserPause &&
+            (mode !== 'laser' ||
+                stats?.filename !== previousFile ||
+                (stats?.total_duration ?? 0) < previousDuration ||
+                stats?.state === 'standby')
+        )
+            Vue.delete(state, 'laserPause')
+        if (mode === 'laser' && stats && status.print_stats) {
+            const pause = state.laserPause
+            if (stats.state === 'paused' && pause?.started == null)
+                Vue.set(state, 'laserPause', { duration: pause?.duration ?? 0, started: stats.total_duration })
+            else if (stats.state !== 'paused' && pause?.started != null)
+                Vue.set(state, 'laserPause', { duration: pause.duration + stats.total_duration - pause.started })
+        }
         if (mode !== previousMode) Vue.delete(state, 'modeZOrigin')
         if ((mode === 'laser' || mode === 'cnc') && state.modeZOrigin === undefined) {
             const z = state.motion_report?.live_position?.[2] ?? state.toolhead?.position?.[2]

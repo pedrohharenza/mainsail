@@ -7,6 +7,10 @@ import { klipperRepos, modeColors } from '@/store/variables'
 
 @Component
 export default class BaseMixin extends Vue {
+    get isLaserMode(): boolean {
+        return this.$store.state.printer?.machine_mode?.mode === 'laser'
+    }
+
     get isSimulator(): boolean {
         return import.meta.env.DEV && import.meta.env.SIMULATOR === true
     }

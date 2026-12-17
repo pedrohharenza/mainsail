@@ -1,15 +1,29 @@
 import { Machine } from './machine.ts'
+import { parseFileHeader } from '../src/store/files/machineMode.ts'
 import type { VirtualLaserConfig } from '../src/types/klipper/index.ts'
 import { frameName, framePowers, frameProgram } from '../src/components/panels/laserFrame.ts'
 import { parseLaserPath } from '../src/components/panels/laserPath.ts'
 import type { HistoryJob } from '../src/types/moonraker/HistoryRPC.ts'
 
 const square = ['G1 X60 Y60 F3000', 'G1 X160 Y60', 'G1 X160 Y160', 'G1 X60 Y160', 'G1 X60 Y60']
+function laserHeader(width: number, height: number, seconds: number, power: number, speed = 3000) {
+    return [
+        '; MACHINE_MODE: LASER',
+        '; GENERATOR: Mainsail Simulator',
+        '; MATERIAL: Plywood',
+        '; WIDTH: ' + width,
+        '; HEIGHT: ' + height,
+        '; ESTIMATED_TIME: ' + seconds,
+        '; PASSES: 1',
+        '; MAX_POWER: ' + power,
+        '; SPEED: ' + speed,
+    ]
+}
 const samples = new Map([
     [
         'laser-g54.gcode',
         [
-            '; MACHINE_MODE: LASER',
+            ...laserHeader(40, 25, 6, 1),
             '; 40 x 25 mm relative to the saved work origin',
             'G54',
             'G90',
@@ -27,7 +41,7 @@ const samples = new Map([
     [
         'laser-joins.gcode',
         [
-            '; MACHINE_MODE: LASER',
+            ...laserHeader(160, 100, 7, 50, 6000),
             'G90',
             'G0 X30 Y60 F6000',
             'M4 S500',
@@ -54,11 +68,14 @@ const samples = new Map([
             ...square.slice(1).map((line, i) => line + ' E' + (i + 5) * 4),
         ],
     ],
-    ['laser-outline.gcode', ['; MACHINE_MODE: LASER', 'G90', 'G0 X60 Y60 F3000', 'M4 S500', ...square.slice(1), 'M5']],
+    [
+        'laser-outline.gcode',
+        [...laserHeader(100, 100, 10, 50), 'G90', 'G0 X60 Y60 F3000', 'M4 S500', ...square.slice(1), 'M5'],
+    ],
     [
         'laser-arrow.gcode',
         [
-            '; MACHINE_MODE: LASER',
+            ...laserHeader(120, 70, 12, 1),
             '; Right arrow, 120 x 70 mm. Travel outside the frame is intentional.',
             'G90',
             'G0 X25 Y45 F3000',
@@ -87,6 +104,15 @@ const samples = new Map([
 ])
 export const files = new Map([...samples].map(([filename, lines]) => [filename, lines.join('\n') + '\n']))
 const modified = Math.floor(Date.now() / 1000)
+function laserMetadata(body: string) {
+    const data = parseFileHeader(body.slice(0, 1024)).laser
+    if (!data) return null
+    return {
+        estimated_time: data.estimatedTime,
+        gcode_start_byte: body.search(/^[ \t]*[^;\s]/m),
+        gcode_end_byte: body.length,
+    }
+}
 function metadata(filename: string) {
     const body = files.get(filename)
     if (!body) throw Error('File not found')
@@ -96,9 +122,7 @@ function metadata(filename: string) {
         modified,
         permissions: 'r',
         slicer: 'Mainsail Simulator',
-        estimated_time: 15,
-        gcode_start_byte: 0,
-        gcode_end_byte: body.length,
+        ...(laserMetadata(body) ?? { estimated_time: 15, gcode_start_byte: 0, gcode_end_byte: body.length }),
         thumbnails: [],
     }
 }
@@ -153,6 +177,7 @@ export class Moonraker {
             filename,
             modified: upload.modified,
             size: Buffer.byteLength(upload.body),
+            ...laserMetadata(upload.body),
             permissions: 'r',
             thumbnails: [],
         }

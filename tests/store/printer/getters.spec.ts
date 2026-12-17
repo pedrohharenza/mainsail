@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Vue from 'vue'
 import Vuex, { Store } from 'vuex'
 import { getters } from '@/store/printer/getters'
+import { mutations } from '@/store/printer/mutations'
 import type { PrinterState } from '@/store/printer/types'
+import type { PrintStatsState } from '@/types/klipper/status'
 import type { RootState } from '@/store/types'
 
 Vue.use(Vuex)
@@ -436,6 +438,59 @@ describe('printer/getters', () => {
             print_stats: { filename: 'a.gcode', print_duration: 100, filament_used: 250 },
             virtual_sdcard: { progress: 0.25 },
             current_file: { filename: 'a.gcode', modified: 0, size: 1, filament_total: 1000, estimated_time: 500 },
+        })
+
+        it('uses the same laser estimate for remaining time and ETA even with filament preferences', () => {
+            const printer = state()
+            printer.machine_mode = { mode: 'laser' }
+            printer.print_stats.state = 'printing'
+            printer.current_file.laser = { estimatedTime: 600 }
+            printer.print_stats.filament_used = 850
+            const store = createStore(printer, {
+                calcPrintProgress: 'filament',
+                calcEstimateTime: ['filament'],
+                calcEtaTime: ['slicer'],
+            })
+            expect(store.getters['printer/printPercent']).toBe(0.25)
+            // 75% of the generator's 500s remaining plus 25% of the measured 300s.
+            expect(store.getters['printer/estimatedTimeAvg']).toBe(450)
+            expect(store.getters['printer/estimatedTimeEta']).toBe(Date.now() + 450000)
+            printer.print_stats.state = 'paused'
+            expect(store.getters['printer/estimatedTimeEta']).toBe(0)
+            printer.print_stats.state = 'complete'
+            expect(store.getters['printer/estimatedTimeAvg']).toBe(0)
+        })
+
+        it('handles no extrusion, pauses, missing headers and a fresh laser job', () => {
+            const printer = state()
+            printer.machine_mode = { mode: 'laser' }
+            printer.print_stats.print_duration = 0
+            printer.current_file.filename = 'previous.gcode'
+            const update = (status: PrintStatsState, seconds: number) =>
+                mutations.setStatus(printer as PrinterState, {
+                    print_stats: { state: status, total_duration: seconds },
+                })
+            update('printing', 100)
+            expect(getter(printer, 'estimatedTimeAvg')).toBe(300)
+            update('paused', 120)
+            update('paused', 145)
+            expect(getter(printer, 'laserElapsed')).toBe(120)
+            update('printing', 150)
+            update('printing', 160)
+            expect(getter(printer, 'laserElapsed')).toBe(130)
+            update('printing', 1)
+            expect(getter(printer, 'laserElapsed')).toBe(1)
+        })
+
+        it('starts with a generator estimate and falls back to progress when overdue', () => {
+            const printer = state()
+            printer.machine_mode = { mode: 'laser' }
+            printer.virtual_sdcard.progress = 0
+            expect(getter(printer, 'estimatedTimeAvg')).toBe(400)
+            printer.current_file.estimated_time = 90
+            expect(getter(printer, 'estimatedTimeAvg')).toBe(0)
+            printer.virtual_sdcard.progress = 0.5
+            expect(getter(printer, 'estimatedTimeAvg')).toBe(100)
         })
 
         it('calculates the remaining time of each method in seconds', () => {

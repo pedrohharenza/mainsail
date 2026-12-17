@@ -58,7 +58,7 @@
                     :disabled="printerIsPrinting || !klipperReadyForGui"
                     @click="startPrintDialogBool = true">
                     <v-icon class="mr-1">{{ mdiPrinter }}</v-icon>
-                    {{ $t('History.Reprint') }}
+                    {{ $t(isLaserMode ? 'LaserJob.Repeat' : 'History.Reprint') }}
                 </v-list-item>
                 <v-list-item v-if="job.exists && isJobQueueAvailable" @click="addToQueue">
                     <v-icon class="mr-1">{{ mdiPlaylistPlus }}</v-icon>
@@ -163,6 +163,12 @@ export default class StatusPanelHistoryEntry extends Mixins(BaseMixin) {
     }
 
     get description() {
+        if (this.isLaserMode)
+            return (
+                this.$t('LaserJob.Time') +
+                ': ' +
+                (this.estimatedTime === '--' ? (this.totalTime ?? '--') : this.estimatedTime)
+            )
         const outputArray = []
 
         const filamentArray = []

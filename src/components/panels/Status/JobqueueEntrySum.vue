@@ -2,8 +2,12 @@
     <v-row class="jobqueue-entry-sum">
         <v-col class="py-2" style="font-size: 0.875em">
             <small>
-                <span class="text-no-wrap mr-1">{{ $t('Panels.StatusPanel.Filament') }}: {{ filamentOutput }},</span>
-                <span class="text-no-wrap mr-1">{{ $t('Panels.StatusPanel.PrintTime') }}: {{ estimatedTime }},</span>
+                <span v-if="!isLaserMode" class="text-no-wrap mr-1">
+                    {{ $t('Panels.StatusPanel.Filament') }}: {{ filamentOutput }},
+                </span>
+                <span class="text-no-wrap mr-1">
+                    {{ $t(isLaserMode ? 'LaserJob.Time' : 'Panels.StatusPanel.PrintTime') }}: {{ estimatedTime }},
+                </span>
                 <span class="text-no-wrap mr-1">{{ $t('Panels.StatusPanel.ETA') }}: {{ eta }}</span>
             </small>
         </v-col>
