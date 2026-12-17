@@ -24,6 +24,30 @@ function setup() {
 }
 
 describe('virtual laser hardware', () => {
+    it('limits each aim to one stationary hold even if release never arrives', () => {
+        const { api, script, status, arm, configure } = setup()
+        const aim = 'LASER_AIM PERCENT=0.1 MOTION=0'
+        expect(() => script(aim)).toThrow()
+        script('ARM_LASER')
+        expect(() => script('LASER_AIM PERCENT=2 MOTION=0')).toThrow()
+        script(aim)
+        expect(status.laser.simulated_power).toBe(0.001)
+        expect(status.laser.pwm_duty).toBe(0)
+        expect(() => script('G1 X20')).toThrow()
+        expect(() => script(aim)).toThrow()
+        api.tick(5)
+        expect(status.laser.armed).toBe(false)
+        expect(status.laser.simulated_power).toBe(0)
+        configure()
+        arm()
+        expect(() => script(aim)).toThrow()
+        script('LASER_AIM PERCENT=0.5 MOTION=1')
+        expect(status.laser.pwm_duty).toBe(0.005)
+        script('LASER_OFF')
+        expect(status.laser.pwm_duty).toBe(0)
+        expect(status.laser.armed).toBe(false)
+    })
+
     it('shares G54 across preview, framing and motion and never applies it twice', () => {
         const { api, script, status, arm, start, configure } = setup()
         const filename = 'laser-g54.gcode'

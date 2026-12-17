@@ -116,6 +116,9 @@ export type KlipperPrinterObjectMap = {
     }
     laser: {
         g54_origin?: number[]
+        aim_enabled?: boolean
+        aim_timeout?: number
+        aim_preview_timeout?: number
         simulator_config?: VirtualLaserConfig
         continuous_motion?: boolean
         pwm_pulse_time?: number

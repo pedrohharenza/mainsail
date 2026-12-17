@@ -31,6 +31,9 @@ function initialStatus(config = { ...defaults }, g54_origin = [0, 0]) {
         pwm_pulse_time: 0,
         entry_speed: 0,
         simulation: true,
+        aim_enabled: config.enable_motion_sync,
+        aim_timeout: 5,
+        aim_preview_timeout: 5,
         s_max: config.s_max,
         armed: false,
         state: 'idle',
@@ -94,6 +97,30 @@ export class LaserPreview {
         s.simulation = !motion
         s.motion_armed = motion
         s.host_watchdog = motion ? 'confirmed' : 'idle'
+    }
+
+    aim(percent: number, motion: boolean) {
+        const s = this.status
+        if (
+            s.state !== 'armed' ||
+            !s.armed ||
+            s.motion_armed !== motion ||
+            s.fault ||
+            s.interlock !== 'closed' ||
+            s.file_state === 'paused'
+        )
+            throw Error('Arm the matching laser mode before aiming')
+        if (![0.1, 0.5, 1].includes(percent)) throw Error('Invalid aiming power')
+        const duty = percent / 100
+        this.remaining = motion ? s.aim_timeout : s.aim_preview_timeout
+        s.source = 'aim'
+        s.power_mode = 'constant'
+        s.state = 'active'
+        s.motion_armed = false
+        s.requested_power = duty
+        s.simulated_power = motion ? 0 : duty
+        s.pwm_duty = motion ? duty : 0
+        s.pwm_pulse_time = s.pwm_duty * s.simulator_config.pwm_cycle_time
     }
 
     begin(resume = false) {
@@ -200,6 +227,11 @@ export class LaserPreview {
     tick(dt: number) {
         const s = this.status
         if (s.state === 'armed' && (this.armTime -= dt) <= 0) this.disarm()
+        if (s.source === 'aim') {
+            this.remaining -= dt
+            if (this.remaining <= 1e-9 || s.interlock !== 'closed' || s.fault) this.disarm()
+            return
+        }
         if (s.state !== 'active' || !s.simulation) return
         this.remaining = Math.max(0, this.remaining - dt)
         this.updateMotion()

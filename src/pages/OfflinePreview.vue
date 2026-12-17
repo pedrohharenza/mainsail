@@ -13,6 +13,7 @@
                     @preview-mode="selectMode"
                     @preview-position="setPosition"
                     @preview-arm="setArmed"
+                    @preview-aim="previewAim"
                     @preview-focus="adjustFocus" />
             </v-container>
         </v-main>
@@ -40,10 +41,14 @@ export default class OfflinePreview extends Vue {
         })
     }
 
+    previewAim(power: number) {
+        this.$store.commit('printer/setStatus', { laser: { state: 'active', source: 'aim', simulated_power: power } })
+    }
+
     setArmed(armed: boolean) {
         window.clearTimeout(this.armTimer)
         this.$store.commit('printer/setStatus', {
-            laser: { armed, state: armed ? 'armed' : 'idle', simulated_power: 0 },
+            laser: { armed, state: armed ? 'armed' : 'idle', simulated_power: 0, source: null },
         })
         if (armed) this.armTimer = window.setTimeout(() => this.setArmed(false), 60000)
     }
@@ -97,6 +102,7 @@ export default class OfflinePreview extends Vue {
             },
             laser: {
                 g54_origin: [0, 0],
+                aim_preview_timeout: 5,
                 state: 'idle',
                 simulation: true,
                 armed: false,

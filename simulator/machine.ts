@@ -32,7 +32,9 @@ export class Machine {
     status = {
         configfile: { settings, config: settings, warnings: [], save_config_pending: false },
         gcode: {
-            commands: Object.fromEntries([...commands.split(' '), 'LASER_ARM', 'LASER_SET_G54'].map((k) => [k, {}])),
+            commands: Object.fromEntries(
+                [...commands.split(' '), 'LASER_ARM', 'LASER_SET_G54', 'LASER_AIM'].map((k) => [k, {}])
+            ),
         },
         machine_mode: {
             mode: 'printer',
@@ -220,6 +222,21 @@ export class Machine {
             .map((line) => line.split(';')[0].trim())
             .filter(Boolean)
         const action = lines[0]
+        if (action?.split(/\s/)[0] === 'LASER_AIM') {
+            const match = /^LASER_AIM PERCENT=(0\.1|0\.5|1) MOTION=([01])$/.exec(action)
+            if (
+                !match ||
+                lines.length !== 1 ||
+                this.running ||
+                this.queue.length ||
+                this.move ||
+                this.status.machine_mode.mode !== 'laser' ||
+                !['x', 'y'].every((a) => this.status.toolhead.homed_axes.includes(a))
+            )
+                throw Error('Invalid aim request')
+            this.preview.aim(Number(match[1]), match[2] === '1')
+            return
+        }
         if (action?.split(/\s/)[0] === 'LASER_SET_G54') {
             const { laser, toolhead, machine_mode } = this.status
             if (

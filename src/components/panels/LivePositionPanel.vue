@@ -150,7 +150,14 @@
                         'virtual-motion': isSimulator && $store.state.printer.laser?.motion_armed,
                     }"
                     :style="{ transform: 'translate(' + marker.x + 'px,' + marker.y + 'px)' }">
-                    <path v-if="mode === 'laser'" :d="crossPath" stroke="#ffeb3b" stroke-width="2" />
+                    <template v-if="mode === 'laser'">
+                        <path :d="crossPath" stroke="#ffeb3b" stroke-width="2" />
+                        <circle
+                            v-if="$store.state.printer.laser?.source === 'aim'"
+                            r="6"
+                            fill="#ff5252"
+                            stroke="white" />
+                    </template>
                     <template v-else>
                         <circle
                             r="10"

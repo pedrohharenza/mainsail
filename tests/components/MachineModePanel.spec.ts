@@ -87,6 +87,62 @@ describe('MachineModePanel', () => {
 
     afterEach(() => vm.$destroy())
 
+    it('requires explicit output support and a closed interlock for stationary PWM', async () => {
+        const { machine, laser, send, gcode } = mount(true)
+        machine.mode = 'laser'
+        Vue.set(gcode.commands, 'LASER_AIM', {})
+        Vue.set(laser, 'aim_timeout', 0.25)
+        laser.armed = laser.motion_armed = true
+        laser.state = 'armed'
+        laser.simulation = false
+        await Vue.nextTick()
+        const hold = button('AimHold')!
+        expect(hold.disabled).toBe(true)
+        laser.interlock = 'unconfigured'
+        Vue.set(laser, 'aim_enabled', true)
+        await Vue.nextTick()
+        expect(hold.disabled).toBe(true)
+        laser.interlock = 'closed'
+        await Vue.nextTick()
+        expect(hold.disabled).toBe(false)
+        hold.dispatchEvent(new MouseEvent('pointerdown'))
+        expect(send).toHaveBeenCalledWith('LASER_AIM PERCENT=0.1 MOTION=1')
+        laser.interlock = 'open'
+        await Vue.nextTick()
+        expect(send).toHaveBeenLastCalledWith('LASER_OFF')
+    })
+
+    it('aims once per hold and releases on pointer up, loss of focus and timeout', async () => {
+        const { machine, laser, send, gcode } = mount(true)
+        machine.mode = 'laser'
+        Vue.set(gcode.commands, 'LASER_AIM', {})
+        Vue.set(laser, 'aim_preview_timeout', 5)
+        await Vue.nextTick()
+        const hold = button('AimHold')!
+        expect(hold.disabled).toBe(true)
+        laser.state = 'armed'
+        laser.armed = true
+        await Vue.nextTick()
+        expect(hold.disabled).toBe(false)
+        hold.dispatchEvent(new MouseEvent('pointerdown'))
+        hold.dispatchEvent(new MouseEvent('pointerup'))
+        expect(send.mock.calls).toEqual([['LASER_AIM PERCENT=0.1 MOTION=0'], ['LASER_OFF']])
+        vi.useFakeTimers()
+        try {
+            hold.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }))
+            hold.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', repeat: true }))
+            vi.advanceTimersByTime(5000)
+            expect(send).toHaveBeenCalledTimes(4)
+            expect(send).toHaveBeenLastCalledWith('LASER_OFF')
+            hold.dispatchEvent(new MouseEvent('pointerdown'))
+            window.dispatchEvent(new Event('blur'))
+            expect(send).toHaveBeenCalledTimes(6)
+            expect(send).toHaveBeenLastCalledWith('LASER_OFF')
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
     function focus(distance: string) {
         return Array.from(vm.$el.querySelectorAll('.laser-xy-panel .laser-focus button')).find(
             (el) => el.textContent?.trim() === distance
@@ -257,7 +313,9 @@ describe('MachineModePanel', () => {
         expect(send).toHaveBeenCalledWith('LASER_ARM MOTION=1')
         Object.assign(laser, { simulation: false, armed: true, motion_armed: true, state: 'armed' })
         await Vue.nextTick()
-        expect(vm.$el.textContent).toContain(i18n.t('MachineMode.MotionArmed'))
+        expect(vm.$el.querySelector('.laser-status span:not([aria-hidden="true"])')?.textContent?.trim()).toBe(
+            i18n.t('MachineMode.MotionArmed')
+        )
         expect(button('ArmLaser')?.disabled).toBe(true)
         expect(button('ArmSimulation')?.disabled).toBe(true)
         button('Disarm')!.click()
@@ -469,6 +527,14 @@ describe('MachineModePanel', () => {
         await Vue.nextTick()
         expect(vm.$el.textContent).toContain('0.900 mm')
         expect(plot.textContent).toContain('+0.900')
+        button('ArmSimulation')!.click()
+        await Vue.nextTick()
+        const hold = button('AimHold')!
+        hold.dispatchEvent(new MouseEvent('pointerdown'))
+        expect(vm.$store.state.printer.laser?.simulated_power).toBe(0.001)
+        hold.dispatchEvent(new MouseEvent('pointerup'))
+        expect(vm.$store.state.printer.laser?.armed).toBe(false)
+        await Vue.nextTick()
         for (const key of ['Disarm', 'Stop']) {
             button('ArmSimulation')!.click()
             await Vue.nextTick()

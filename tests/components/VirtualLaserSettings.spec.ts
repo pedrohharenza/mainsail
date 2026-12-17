@@ -72,11 +72,32 @@ it('configures and arms virtual motion using only simulator requests', async () 
         await Vue.nextTick()
         expect(printer.laser.continuous_motion).toBe(true)
         expect(button('MachineMode.ArmLaser').disabled).toBe(false)
+        const row = vm.$el.querySelector('.laser-status')!
+        const hold = button('MachineMode.AimHold')
+        const checkStatus = (key: string) => {
+            expect(vm.$el.querySelector('.laser-status')).toBe(row)
+            const visible = row.querySelectorAll('span:not([aria-hidden="true"])')
+            expect(visible).toHaveLength(1)
+            expect(visible[0].textContent?.trim()).toBe(i18n.t('MachineMode.' + key))
+            expect(vm.$el.querySelector('.aim-hold')).toBe(hold)
+            expect(vm.$el.textContent).not.toContain(i18n.t('MachineMode.Idle'))
+        }
+        checkStatus('Disarmed')
         button('MachineMode.ArmLaser').click()
         await Vue.nextTick()
         button('MachineMode.ConfirmMotion').click()
         await Vue.nextTick()
         expect(printer.laser.motion_armed).toBe(true)
+        checkStatus('VirtualArmed')
+        api.machine.script('LASER_AIM PERCENT=0.1 MOTION=1')
+        await Vue.nextTick()
+        checkStatus('LaserActive')
+        api.machine.script('LASER_OFF')
+        await Vue.nextTick()
+        checkStatus('Disarmed')
+        api.machine.script('ARM_LASER')
+        await Vue.nextTick()
+        checkStatus('SimulationArmed')
         expect(request.mock.calls.map(([method]) => method)).toEqual([
             'simulator.laser.configure',
             'simulator.laser.arm',

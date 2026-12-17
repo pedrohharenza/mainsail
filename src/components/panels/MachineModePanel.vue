@@ -29,7 +29,7 @@
                     {{ $t('MachineMode.Cancel') }}
                 </v-btn>
             </v-alert>
-            <div v-else-if="busy && !preview" class="mt-2">{{ $t('MachineMode.Idle') }}</div>
+            <div v-else-if="machineBusy && !preview" class="mt-2">{{ $t('MachineMode.Idle') }}</div>
             <v-alert v-if="request" outlined type="warning" class="mt-3 mb-0">
                 {{
                     request === 'cancel'
@@ -159,15 +159,31 @@
                         </v-btn>
                     </div>
                 </v-alert>
-                <div v-if="laser.motion_armed" class="mt-2 font-weight-bold warning--text" role="status">
-                    {{ $t(isSimulator ? 'MachineMode.VirtualArmed' : 'MachineMode.MotionArmed') }}
+                <div class="laser-status mt-2 text-caption font-weight-bold" role="status" aria-atomic="true">
+                    <span
+                        v-for="(color, key) in statusColors"
+                        :key="key"
+                        :class="color"
+                        :style="{ visibility: key === laserStatus ? 'visible' : 'hidden' }"
+                        :aria-hidden="key !== laserStatus">
+                        <v-icon x-small :class="color" class="mr-1">{{ mdiCircle }}</v-icon>
+                        {{ $t('MachineMode.' + key) }}
+                    </span>
                 </div>
-                <div v-else-if="motionBlock && !laser.armed" class="mt-2 text-caption text--secondary">
+                <div
+                    v-if="motionBlock && (motionBlock !== 'MotionBusy' || (!laser.armed && !sending && machineBusy))"
+                    class="mt-2 text-caption text--secondary">
                     {{ $t('MachineMode.' + motionBlock) }}
                 </div>
-                <div v-if="preview && laser.armed" class="mt-3 text-caption">{{ $t('MachineMode.PreviewArmed') }}</div>
+                <laser-aim-control
+                    v-if="preview || ('LASER_AIM' in commands && 'LASER_OFF' in commands)"
+                    :preview="preview"
+                    :ready="!sending && !request && !machine.tool_change_pending && !confirmMotion"
+                    @preview-aim="$emit('preview-aim', $event)"
+                    @release="stopLaser('LASER_OFF')" />
+                <div v-if="preview" class="mt-3 text-caption">{{ $t('MachineMode.PreviewArmed') }}</div>
                 <template v-if="isSimulator && !preview && laser.simulator_config">
-                    <div v-if="laser.motion_armed" class="text-caption">
+                    <div v-if="laser.motion_sync_enabled" class="text-caption">
                         {{ $t(laser.continuous_motion ? 'MachineMode.VirtualContinuous' : 'MachineMode.VirtualStops') }}
                         · PWM {{ ((laser.pwm_pulse_time || 0) * 1000000).toFixed(1) }} µs
                         <div>
@@ -186,20 +202,41 @@
 
 <script lang="ts">
 import { Component, Prop, Watch } from 'vue-property-decorator'
-import { mdiPrinter3dNozzle, mdiLaserPointer, mdiCogOutline, mdiStopCircle } from '@mdi/js'
+import { mdiCircle, mdiPrinter3dNozzle, mdiLaserPointer, mdiCogOutline, mdiStopCircle } from '@mdi/js'
 import Panel from '@/components/ui/Panel.vue'
 import LaserXyControl from '@/components/panels/ToolheadControls/LaserXyControl.vue'
 import LaserWorkOrigin from '@/components/panels/ToolheadControls/LaserWorkOrigin.vue'
 import VirtualLaserSettings from './VirtualLaserSettings.vue'
+import LaserAimControl from './LaserAimControl.vue'
 import BaseMixin from '@/components/mixins/base'
 import type { PrinterState } from '@/store/printer/types'
 
-@Component({ components: { Panel, LaserXyControl, LaserWorkOrigin, VirtualLaserSettings } })
+@Component({ components: { Panel, LaserXyControl, LaserWorkOrigin, VirtualLaserSettings, LaserAimControl } })
 export default class MachineModePanel extends BaseMixin {
     @Prop({ type: Boolean, default: false }) readonly preview!: boolean
 
     readonly mdiLaserPointer = mdiLaserPointer
     readonly mdiStopCircle = mdiStopCircle
+    readonly mdiCircle = mdiCircle
+    readonly statusColors = {
+        Disarmed: 'text--secondary',
+        SimulationArmed: 'info--text',
+        VirtualArmed: 'warning--text',
+        MotionArmed: 'error--text',
+        LaserActive: 'error--text',
+        LaserStopping: 'warning--text',
+        LaserFault: 'error--text',
+    }
+
+    get laserStatus(): keyof typeof this.statusColors {
+        const laser = this.laser
+        if (laser?.fault || laser?.state === 'fault') return 'LaserFault'
+        if (laser?.state === 'stopping') return 'LaserStopping'
+        if (laser?.state === 'active') return 'LaserActive'
+        if (!laser?.armed) return 'Disarmed'
+        if (laser.simulation) return 'SimulationArmed'
+        return this.isSimulator ? 'VirtualArmed' : 'MotionArmed'
+    }
 
     selectMode(mode: string) {
         if (mode === this.machine?.mode) return
@@ -408,14 +445,17 @@ export default class MachineModePanel extends BaseMixin {
     }
 
     get busy(): boolean {
+        return this.machineBusy || !!this.laser?.armed
+    }
+
+    get machineBusy(): boolean {
         const printer = this.$store.state.printer
         return (
             this.printerIsPrinting ||
             printer.idle_timeout?.state === 'Printing' ||
             !!printer.pause_resume?.is_paused ||
             !!printer.virtual_sdcard?.is_active ||
-            !!this.laser?.moving ||
-            !!this.laser?.armed
+            !!this.laser?.moving
         )
     }
 
@@ -464,6 +504,13 @@ export default class MachineModePanel extends BaseMixin {
 </script>
 
 <style scoped>
+/* Size the row to the tallest translated label, including wrapped lines. */
+.laser-status {
+    display: grid;
+}
+.laser-status > span {
+    grid-area: 1 / 1;
+}
 .focus-steps {
     display: flex;
     gap: 4px;

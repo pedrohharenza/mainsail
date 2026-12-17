@@ -52,6 +52,9 @@ Look for the **Simulation** badge in the top bar. The normal Mainsail app connec
 over WebSocket on the same local port. The simulator has no hardware connection.
 
 Select a mode on the dashboard and confirm the change. In Laser mode, click **Arm simulation** first.
+For stationary aiming, select 0.1%, 0.5% or 1% and press **Hold to aim** with the pointer or keyboard
+(Space or Enter). Release to disarm. Each simulated hold expires after five seconds, even if the browser
+disconnects. Arm again for another hold. Jogging and file runs are unavailable during aiming.
 Click the matching sample file and select **Print** within 60 seconds of arming.
 
 | Mode         | Sample                 |
