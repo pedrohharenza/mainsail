@@ -565,16 +565,16 @@ text {
     font-size: 12px;
 }
 .axis-label {
-    font-size: 8px;
+    font-size: 6px;
 }
 @container (max-width: 520px) {
     .axis-label {
-        font-size: 10px;
+        font-size: 8px;
     }
 }
 @container (max-width: 380px) {
     .axis-label {
-        font-size: 11px;
+        font-size: 10px;
     }
 }
 .simulation-cross,
