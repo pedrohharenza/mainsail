@@ -115,7 +115,7 @@
                     <span>
                         {{ $t(laser.simulation ? 'MachineMode.Simulation' : 'MachineMode.Output') }}
                         <strong class="text--primary ml-1">
-                            {{ ((laser.simulation ? laser.simulated_power : laser.pwm_duty) * 100).toFixed(1) }}%
+                            {{ ((laser.simulation ? laser.simulated_power : laser.pwm_duty) * 100).toFixed(2) }}%
                         </strong>
                     </span>
                 </div>

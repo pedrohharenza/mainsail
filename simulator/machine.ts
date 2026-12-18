@@ -223,7 +223,7 @@ export class Machine {
             .filter(Boolean)
         const action = lines[0]
         if (action?.split(/\s/)[0] === 'LASER_AIM') {
-            const match = /^LASER_AIM PERCENT=(0\.1|0\.5|1) MOTION=([01])$/.exec(action)
+            const match = /^LASER_AIM PERCENT=(\d+(?:\.\d+)?) MOTION=([01])$/.exec(action)
             if (
                 !match ||
                 lines.length !== 1 ||

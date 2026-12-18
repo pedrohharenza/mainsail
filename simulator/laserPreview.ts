@@ -1,4 +1,5 @@
 import type { VirtualLaserConfig } from '../src/types/klipper/index.ts'
+import { framePowers } from '../src/components/panels/laserFrame.ts'
 import { LaserCoordinates } from '../src/components/panels/laserCoordinates.ts'
 
 const defaults: VirtualLaserConfig = {
@@ -110,7 +111,7 @@ export class LaserPreview {
             s.file_state === 'paused'
         )
             throw Error('Arm the matching laser mode before aiming')
-        if (![0.1, 0.5, 1].includes(percent)) throw Error('Invalid aiming power')
+        if (!framePowers.some((level) => level === percent)) throw Error('Invalid aiming power')
         const duty = percent / 100
         this.remaining = motion ? s.aim_timeout : s.aim_preview_timeout
         s.source = 'aim'

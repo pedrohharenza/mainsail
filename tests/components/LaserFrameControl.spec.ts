@@ -167,11 +167,11 @@ describe('laser framing dashboard', () => {
 
     it('requires arming, starts the selected frame and cleans up after Stop', async () => {
         const { api, printer, buttons, error } = mount()
-        expect(buttons()[3].disabled).toBe(true)
+        expect(buttons()[2].disabled).toBe(true)
         buttons()[1].click()
         api.machine.script('ARM_LASER')
         await Vue.nextTick()
-        buttons()[3].click()
+        buttons()[2].click()
         await vi.waitFor(() => expect(api.machine.running).toBe(true))
         const name = printer.print_stats.filename
         expect(api.readFile(name)).toContain('M3 S5\n')
@@ -188,22 +188,22 @@ describe('laser framing dashboard', () => {
         api.machine.script('ARM_LASER')
         printer.toolhead.homed_axes = 'x'
         await Vue.nextTick()
-        expect(buttons()[3].disabled).toBe(true)
+        expect(buttons()[2].disabled).toBe(true)
         printer.toolhead.homed_axes = 'xy'
         printer.laser.simulation = false
         await Vue.nextTick()
-        expect(buttons()[3].disabled).toBe(true)
+        expect(buttons()[2].disabled).toBe(true)
         Vue.set(printer.laser, 'motion_armed', true)
         Vue.set(printer.laser, 'motion_sync_enabled', true)
         await Vue.nextTick()
-        expect(buttons()[3].disabled).toBe(true)
+        expect(buttons()[2].disabled).toBe(true)
         const confirm = vm.$el.querySelector<HTMLInputElement>('input[type="checkbox"]')!
         confirm.click()
         await Vue.nextTick()
-        expect(buttons()[3].disabled).toBe(false)
-        buttons()[2].click()
+        expect(buttons()[2].disabled).toBe(false)
+        buttons()[1].click()
         await Vue.nextTick()
-        expect(buttons()[3].disabled).toBe(true)
+        expect(buttons()[2].disabled).toBe(true)
         expect(axios.post).not.toHaveBeenCalled()
     })
 
@@ -211,7 +211,7 @@ describe('laser framing dashboard', () => {
         const { api, buttons, request, error } = mount(true)
         api.machine.script('ARM_LASER')
         await Vue.nextTick()
-        buttons()[3].click()
+        buttons()[2].click()
         await vi.waitFor(() => expect(error).toHaveBeenCalledOnce())
         expect(request.mock.calls.map(([method]) => method)).toEqual([
             'printer.objects.query',

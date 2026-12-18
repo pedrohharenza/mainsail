@@ -52,7 +52,7 @@ Look for the **Simulation** badge in the top bar. The normal Mainsail app connec
 over WebSocket on the same local port. The simulator has no hardware connection.
 
 Select a mode on the dashboard and confirm the change. In Laser mode, click **Arm simulation** first.
-For stationary aiming, select 0.1%, 0.5% or 1% and press **Hold to aim** with the pointer or keyboard
+For stationary aiming, select 0.25% or 0.5% and press **Hold to aim** with the pointer or keyboard
 (Space or Enter). Release to disarm. Each simulated hold expires after five seconds, even if the browser
 disconnects. Arm again for another hold. Jogging and file runs are unavailable during aiming.
 Click the matching sample file. In laser mode, review the drawing in **Live position**, choose
@@ -126,7 +126,7 @@ validated rectangular frame jobs can run.
 
 To check placement, select **laser-arrow.gcode** in **Live position**. The dashed rectangle should measure
 120 × 70 mm, enclosing the arrow while excluding both the approach and exit moves.
-Choose **0.1%**, **0.5%** or **1%**, click **Arm simulation**, then **Simulate frame**.
+Choose **0.25%** or **0.5%**, click **Arm simulation**, then **Simulate frame**.
 The preview travels to the first corner with power off, traces the four sides once at a requested
 3000 mm/min and disarms. The engraving stays visible while the cyan cross follows the dashed rectangle.
 Use **Stop frame** to cancel. Mainsail uploads a separate temporary frame file

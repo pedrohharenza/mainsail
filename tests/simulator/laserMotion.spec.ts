@@ -55,12 +55,14 @@ describe('virtual laser hardware', () => {
 
     it('limits each aim to one stationary hold even if release never arrives', () => {
         const { api, script, status, arm, configure } = setup()
-        const aim = 'LASER_AIM PERCENT=0.1 MOTION=0'
+        const aim = 'LASER_AIM PERCENT=0.25 MOTION=0'
         expect(() => script(aim)).toThrow()
         script('ARM_LASER')
-        expect(() => script('LASER_AIM PERCENT=2 MOTION=0')).toThrow()
+        for (const power of [0.1, 1, 2]) {
+            expect(() => script('LASER_AIM PERCENT=' + power + ' MOTION=0')).toThrow()
+        }
         script(aim)
-        expect(status.laser.simulated_power).toBe(0.001)
+        expect(status.laser.simulated_power).toBe(0.0025)
         expect(status.laser.pwm_duty).toBe(0)
         expect(() => script('G1 X20')).toThrow()
         expect(() => script(aim)).toThrow()
@@ -99,7 +101,7 @@ describe('virtual laser hardware', () => {
         api.tick(10)
         expect(status.toolhead.position).toEqual([40, 30, 5, 0])
         const frame = 'laser-frame-' + 'c'.repeat(32) + '.gcode'
-        api.upload(frame, frameProgram(path.frame, 1, 1000, [0, 0], [220, 220])!)
+        api.upload(frame, frameProgram(path.frame, 0.25, 1000, [0, 0], [220, 220])!)
         arm()
         start(frame)
         api.tick(10)

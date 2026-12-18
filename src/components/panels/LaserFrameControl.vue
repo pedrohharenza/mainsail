@@ -63,7 +63,7 @@ export default class LaserFrameControl extends BaseMixin {
 
     readonly mdiVectorRectangle = mdiVectorRectangle
     readonly powers = framePowers
-    power = 0.1
+    power: number = framePowers[0]
     confirmed = false
     pending = false
     ownedFile = ''
