@@ -106,7 +106,7 @@ describe('MachineModePanel', () => {
         await Vue.nextTick()
         expect(hold.disabled).toBe(false)
         hold.dispatchEvent(new MouseEvent('pointerdown'))
-        expect(send).toHaveBeenCalledWith('LASER_AIM PERCENT=0.1 MOTION=1')
+        expect(send).toHaveBeenCalledWith('LASER_AIM PERCENT=0.25 MOTION=1')
         laser.interlock = 'open'
         await Vue.nextTick()
         expect(send).toHaveBeenLastCalledWith('LASER_OFF')
@@ -126,7 +126,7 @@ describe('MachineModePanel', () => {
         expect(hold.disabled).toBe(false)
         hold.dispatchEvent(new MouseEvent('pointerdown'))
         hold.dispatchEvent(new MouseEvent('pointerup'))
-        expect(send.mock.calls).toEqual([['LASER_AIM PERCENT=0.1 MOTION=0'], ['LASER_OFF']])
+        expect(send.mock.calls).toEqual([['LASER_AIM PERCENT=0.25 MOTION=0'], ['LASER_OFF']])
         vi.useFakeTimers()
         try {
             hold.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }))
@@ -531,7 +531,9 @@ describe('MachineModePanel', () => {
         await Vue.nextTick()
         const hold = button('AimHold')!
         hold.dispatchEvent(new MouseEvent('pointerdown'))
-        expect(vm.$store.state.printer.laser?.simulated_power).toBe(0.001)
+        expect(vm.$store.state.printer.laser?.simulated_power).toBe(0.0025)
+        await Vue.nextTick()
+        expect(vm.$el.querySelector('.text--primary.ml-1')?.textContent?.trim()).toBe('0.25%')
         hold.dispatchEvent(new MouseEvent('pointerup'))
         expect(vm.$store.state.printer.laser?.armed).toBe(false)
         await Vue.nextTick()

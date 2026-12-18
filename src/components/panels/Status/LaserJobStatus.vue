@@ -72,7 +72,7 @@ export default class LaserJobStatus extends BaseMixin {
         const passes = this.metadata?.passes
         const pass = laser?.current_pass ?? (passes === 1 ? 1 : undefined)
         return {
-            [laser?.simulation ? 'SimPower' : 'Power']: power == null ? '--' : (power * 100).toFixed(1) + '%',
+            [laser?.simulation ? 'SimPower' : 'Power']: power == null ? '--' : (power * 100).toFixed(2) + '%',
             Speed: speed == null ? '--' : Math.round(speed * 60) + ' mm/min',
             [pass ? 'Pass' : 'Passes']: pass && passes ? pass + '/' + passes : (pass ?? passes ?? '--'),
             Focus: offset == null ? '--' : (offset > 0 ? '+' : '') + offset.toFixed(3) + ' mm',

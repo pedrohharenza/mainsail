@@ -5,7 +5,7 @@ export interface FrameBounds {
     maxY: number
 }
 
-export const framePowers = [0.1, 0.5, 1] as const
+export const framePowers = [0.25, 0.5] as const
 export const frameName = /^laser-frame-[a-f0-9]{32}\.gcode$/
 
 // Build a fresh job from numbers only. Never copy commands from the selected file.
@@ -23,7 +23,7 @@ export function frameProgram(
     if (!coords.every((n, i) => Number.isFinite(n) && n >= minimum[i % 2] && n <= maximum[i % 2])) return null
     if (x < minimum[0] || y < minimum[1] || right > maximum[0] || top > maximum[1]) return null
     const power = Number(((sMax * percent) / 100).toFixed(9))
-    if (!Number.isFinite(power) || power <= 0 || power > sMax / 100 || String(power).includes('e')) return null
+    if (!Number.isFinite(power) || power <= 0 || power > (sMax * 0.5) / 100 || String(power).includes('e')) return null
     return [
         '; MACHINE_MODE: LASER',
         'G90',

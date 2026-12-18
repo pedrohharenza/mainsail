@@ -65,7 +65,7 @@ export default class LaserAimControl extends BaseMixin {
     @Prop(Boolean) readonly ready!: boolean
 
     readonly powers = framePowers
-    power = 0.1
+    power: number = framePowers[0]
     holding = false
     timer?: number
 
