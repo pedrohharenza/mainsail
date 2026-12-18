@@ -52,27 +52,32 @@
             <div v-if="error" role="alert" class="warning--text">
                 {{ $t('LivePosition.' + error.error, { line: error.line }) }}
             </div>
-            <div
-                v-else-if="path && !jobFile && !outside && !$store.state.printer.laser?.armed"
-                class="text-center text--secondary">
-                {{ $t('LivePosition.ArmToStart') }}
-            </div>
             <div v-if="path" class="d-flex justify-center flex-wrap">
-                <strong v-if="path.g54Origin" class="mr-3">G54</strong>
-                <span v-if="path.engraving" class="mr-3">
-                    <span class="legend secondary--text" />
-                    {{ $t('LivePosition.Engraving') }}
-                </span>
-                <span v-if="path.travel">
-                    <span class="legend travel" />
-                    {{ $t('LivePosition.Travel') }}
-                </span>
-                <span v-if="simulatedMove" class="ml-3">
-                    <svg class="simulation-cross" width="14" height="14" viewBox="-16 -16 32 32" aria-hidden="true">
+                <button
+                    v-for="layer in legendLayers"
+                    :key="layer.id"
+                    type="button"
+                    class="legend-toggle"
+                    :aria-label="$t(layer.label)"
+                    :title="$t(layer.label)"
+                    :aria-pressed="String(visible[layer.id])"
+                    @click="visible[layer.id] = !visible[layer.id]">
+                    <svg
+                        v-if="layer.id === 'simulation'"
+                        class="simulation-cross"
+                        width="14"
+                        height="14"
+                        viewBox="-16 -16 32 32"
+                        aria-hidden="true">
                         <path :d="crossPath" class="crosshair" stroke="currentColor" />
                     </svg>
-                    {{ $t('MachineMode.Simulator') }}
-                </span>
+                    <span
+                        v-else
+                        class="legend"
+                        :class="layer.id === 'engraving' ? 'secondary--text' : layer.id"
+                        aria-hidden="true" />
+                    <span v-if="visible[layer.id]">{{ $t(layer.label) }}</span>
+                </button>
             </div>
             <div v-if="outside" class="text-center warning--text">{{ $t('LivePosition.Bounds') }}</div>
         </div>
@@ -123,27 +128,35 @@
                     overflow="hidden">
                     <g :transform="pathTransform" fill="none" stroke="currentColor" pointer-events="none">
                         <path
+                            v-show="visible.travel"
                             :d="path.travel"
                             stroke-dasharray="5 4"
                             stroke-opacity=".6"
                             vector-effect="non-scaling-stroke" />
                         <path
+                            v-show="visible.engraving"
                             class="secondary--text"
                             stroke="currentColor"
                             :d="path.engraving"
                             stroke-width="2"
                             vector-effect="non-scaling-stroke" />
                         <rect
-                            v-if="path.frame && (!jobFile || activeFrame)"
+                            v-if="path.frame && showFrame"
+                            v-show="visible.frame"
+                            class="frame"
                             :x="path.frame.minX"
                             :y="path.frame.minY"
                             :width="path.frame.maxX - path.frame.minX"
                             :height="path.frame.maxY - path.frame.minY"
-                            stroke="#00bcd4"
+                            stroke="currentColor"
                             stroke-dasharray="6 4"
                             vector-effect="non-scaling-stroke" />
                     </g>
-                    <g v-if="simulatedMove" :transform="pathTransform" pointer-events="none">
+                    <g
+                        v-if="simulatedMove"
+                        :visibility="visible.simulation ? 'visible' : 'hidden'"
+                        :transform="pathTransform"
+                        pointer-events="none">
                         <g
                             :key="simulatedMove.count + '-' + simulatedMove.seconds"
                             class="simulation-marker"
@@ -163,8 +176,12 @@
                 <g
                     v-if="path && path.g54Origin"
                     :transform="'translate(' + view.x(path.g54Origin[0]) + ' ' + view.y(path.g54Origin[1]) + ')'">
-                    <circle r="5" stroke="currentColor" stroke-width="2" fill="none" />
-                    <text x="8" y="-6">G54</text>
+                    <path
+                        class="work-origin"
+                        d="M-3 -3L3 3 M-3 3L3 -3"
+                        stroke="#fff"
+                        stroke-width="1"
+                        vector-effect="non-scaling-stroke" />
                 </g>
                 <g
                     v-if="marker"
@@ -229,6 +246,8 @@ import Panel from '@/components/ui/Panel.vue'
 import LaserFrameControl from './LaserFrameControl.vue'
 import { grid, viewport, workArea, type Point } from './livePosition'
 
+type LegendLayer = 'engraving' | 'travel' | 'frame' | 'simulation'
+
 @Component({ components: { Panel, LaserFrameControl, StartPrintDialog } })
 export default class LivePositionPanel extends BaseMixin {
     @Prop({ required: true }) readonly mode!: 'laser' | 'cnc'
@@ -268,6 +287,21 @@ export default class LivePositionPanel extends BaseMixin {
     path: LaserPath | null = null
     frameJob: { filename: string; path: LaserPath } | null = null
     error: Exclude<PreviewResult, LaserPath> | null = null
+
+    visible: Record<LegendLayer, boolean> = { engraving: true, travel: true, frame: true, simulation: true }
+
+    get showFrame(): boolean {
+        return !!this.path?.frame && (!this.jobFile || !!this.activeFrame)
+    }
+
+    get legendLayers(): { id: LegendLayer; label: string }[] {
+        const layers: { id: LegendLayer; label: string }[] = []
+        if (this.path?.engraving) layers.push({ id: 'engraving', label: 'LivePosition.Engraving' })
+        if (this.path?.travel) layers.push({ id: 'travel', label: 'LivePosition.Travel' })
+        if (this.showFrame) layers.push({ id: 'frame', label: 'LivePosition.FramePath' })
+        if (this.simulatedMove) layers.push({ id: 'simulation', label: 'MachineMode.Simulator' })
+        return layers
+    }
 
     get outside(): boolean {
         const area = workArea(this.toolhead?.axis_minimum, this.toolhead?.axis_maximum)
@@ -506,15 +540,39 @@ export default class LivePositionPanel extends BaseMixin {
 .live-position-panel {
     scroll-margin-top: 72px;
 }
+.legend-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 4px 8px;
+    min-height: 32px;
+    min-width: 36px;
+    border-radius: 4px;
+    color: inherit;
+}
+.legend-toggle[aria-pressed='false'] {
+    opacity: 0.55;
+}
+.legend-toggle:hover,
+.legend-toggle:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: -2px;
+    opacity: 1;
+}
 .legend {
     display: inline-block;
     width: 20px;
-    margin-right: 6px;
-    vertical-align: middle;
     border-top: 2px solid;
 }
-.travel {
+.frame {
+    color: #2196f3;
+}
+.legend.frame,
+.legend.travel {
     border-top-style: dashed;
+}
+.legend.travel {
     opacity: 0.6;
 }
 .file-actions {
@@ -584,10 +642,6 @@ text {
 .simulation-cross,
 .simulation-marker {
     color: #00bcd4;
-}
-.simulation-cross {
-    vertical-align: middle;
-    margin-right: 4px;
 }
 @keyframes follow-segment {
     from {

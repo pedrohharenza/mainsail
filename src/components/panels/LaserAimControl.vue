@@ -25,13 +25,12 @@
             <span v-if="laser.motion_sync_enabled" :style="{ visibility: laser.simulation ? 'hidden' : 'visible' }">
                 {{
                     outputAvailable
-                        ? $t('MachineMode.AimHelp', { seconds: laser.aim_timeout })
+                        ? $t(isSimulator ? 'MachineMode.AimHelp' : 'MachineMode.AimPwmHelp', {
+                              seconds: laser.aim_timeout,
+                          })
                         : $t('MachineMode.AimUnavailable')
                 }}
             </span>
-        </div>
-        <div v-if="outputAvailable && !isSimulator" class="warning--text mb-2">
-            {{ $t('MachineMode.AimTest') }}
         </div>
         <v-btn
             block
@@ -77,9 +76,14 @@ export default class LaserAimControl extends BaseMixin {
         return (this.laser.simulation ? this.laser.aim_preview_timeout : this.laser.aim_timeout) ?? 0
     }
 
-    get outputAvailable() {
+    get interlockReady(): boolean {
+        const state = this.laser.interlock
+        return state === 'closed' || state === 'unconfigured'
+    }
+
+    get outputAvailable(): boolean {
         const l = this.laser
-        return l.aim_enabled && l.motion_sync_enabled && l.pwm_enabled && l.interlock === 'closed'
+        return !!(l.aim_enabled && l.motion_sync_enabled && l.pwm_enabled && this.interlockReady)
     }
 
     get safeToHold() {
@@ -98,7 +102,7 @@ export default class LaserAimControl extends BaseMixin {
             !l.fault &&
             !l.moving &&
             (l.simulation || this.outputAvailable) &&
-            (this.preview || ['closed', 'unconfigured'].includes(l.interlock ?? '')) &&
+            (this.preview || this.interlockReady) &&
             !['running', 'paused', 'pausing'].includes(l.file_state ?? '')
         )
     }
