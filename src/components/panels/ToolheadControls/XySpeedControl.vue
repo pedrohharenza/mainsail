@@ -54,6 +54,7 @@
 <script lang="ts">
 import { Component, Prop } from 'vue-property-decorator'
 import { mdiSpeedometer } from '@mdi/js'
+import { xySpeedMmMin } from '@/store/gui/xySpeed'
 import BaseMixin from '@/components/mixins/base'
 
 @Component
@@ -65,9 +66,7 @@ export default class XySpeedControl extends BaseMixin {
     draft: string | number | null = null
 
     get speed(): number {
-        // Mainsail stores manual movement speeds in mm/s.
-        const mmPerSecond = Number(this.$store.state.gui.control.feedrateXY) || 100
-        return Number((mmPerSecond * 60).toPrecision(15))
+        return xySpeedMmMin(this.$store.state.gui.control.feedrateXY)
     }
 
     save(value: number) {

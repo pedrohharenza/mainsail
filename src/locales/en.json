@@ -555,7 +555,7 @@
         "FrameOrigin": "The G54 origin is unavailable or has changed. Check the selected file and Klipper status.",
         "FramePosition": "Motion framing requires a known absolute XY position before engraving.",
         "FramePower": "Frame power",
-        "FrameRunning": "Framing at {power}% · 3000 mm/min",
+        "FrameRunning": "Framing at {power}% · {speed} mm/min",
         "FrameSimulation": "Simulate frame",
         "FrameStop": "Stop frame",
         "FrameUnavailable": "Framing requires a powered path with width and height inside the work area.",

@@ -36,7 +36,7 @@ describe('Moonraker simulator', () => {
         const start = () => api.request('printer.print.start', { filename })
         const remove = () => api.request('server.files.delete_file', { path: 'gcodes/' + filename })
         const bounds = { minX: 10, minY: 20, maxX: 110, maxY: 90 }
-        const job = frameProgram(bounds, power, 1000, [0, 0], [220, 220])!
+        const job = frameProgram(bounds, power, 1000, 3000, [0, 0], [220, 220])!
         api.upload(filename, job + 'G1 X1\n')
         expect(start).toThrow('preview-only')
         api.upload(filename, job)

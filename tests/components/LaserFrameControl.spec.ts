@@ -4,7 +4,7 @@ import Vue from 'vue'
 import Vuex, { Store } from 'vuex'
 import axios from 'axios'
 import vuetify from '@/plugins/vuetify'
-import i18n from '@/plugins/i18n'
+import i18n, { setAndLoadLocale } from '@/plugins/i18n'
 import LaserFrameControl from '@/components/panels/LaserFrameControl.vue'
 import LivePositionPanel from '@/components/panels/LivePositionPanel.vue'
 import { parseLaserPath } from '@/components/panels/laserPath'
@@ -28,6 +28,7 @@ describe('laser framing dashboard', () => {
         const store = new Store({
             state: {
                 printer,
+                gui: { control: { feedrateXY: 10 } },
                 files: { laserPreview: filename },
                 socket: { isConnected: true },
                 server: { klippy_connected: true, klippy_state: 'ready' },
@@ -146,6 +147,7 @@ describe('laser framing dashboard', () => {
             }
         )
         const { api, buttons } = mount(false, true, 'laser-arrow.gcode', origin)
+        vm.$store.state.gui.control.feedrateXY = 50
         const drawing = () => vm.$el.querySelector('.plot path.secondary--text')?.getAttribute('d')
         await vi.waitFor(() => expect(drawing()).toBe(arrow.engraving))
         api.machine.script('ARM_LASER')
@@ -165,6 +167,21 @@ describe('laser framing dashboard', () => {
         expect(axios.get).toHaveBeenCalledTimes(1)
     })
 
+    it('captures the selected XY speed for travel and framing even if changed during upload', async () => {
+        await setAndLoadLocale('en')
+        const { api, printer, buttons } = mount()
+        vm.$store.state.gui.control.feedrateXY = 1500.5 / 60
+        api.machine.script('ARM_LASER')
+        await Vue.nextTick()
+        buttons()[2].click()
+        vm.$store.state.gui.control.feedrateXY = 100
+        await vi.waitFor(() => expect(api.machine.running).toBe(true))
+        const program = api.readFile(printer.print_stats.filename)
+        expect(program).toMatch(/^G0 .* F1500\.5$/m)
+        expect(program).toMatch(/^G1 .* F1500\.5$/m)
+        expect(vm.$el.textContent).toContain('1500.5 mm/min')
+    })
+
     it('requires arming, starts the selected frame and cleans up after Stop', async () => {
         const { api, printer, buttons, error } = mount()
         expect(buttons()[2].disabled).toBe(true)
@@ -174,6 +191,7 @@ describe('laser framing dashboard', () => {
         buttons()[2].click()
         await vi.waitFor(() => expect(api.machine.running).toBe(true))
         const name = printer.print_stats.filename
+        expect(api.readFile(name)?.match(/ F600\n/g)).toHaveLength(2)
         expect(api.readFile(name)).toContain('M3 S5\n')
         expect(buttons()).toHaveLength(1)
         buttons()[0].click()

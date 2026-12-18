@@ -167,8 +167,17 @@ export class Moonraker {
         const path = parseLaserPath(body)
         if ('error' in path) return
         const { toolhead, laser } = this.machine.status
+        // Accept only a complete canonical frame at the requested feed.
+        const speed = Number(/^G0 .* F(\d+(?:\.\d+)?)$/m.exec(body)?.[1])
         for (const power of framePowers) {
-            const job = frameProgram(path.frame, power, laser.s_max, toolhead.axis_minimum, toolhead.axis_maximum)
+            const job = frameProgram(
+                path.frame,
+                power,
+                laser.s_max,
+                speed,
+                toolhead.axis_minimum,
+                toolhead.axis_maximum
+            )
             if (job === body) return job
         }
     }

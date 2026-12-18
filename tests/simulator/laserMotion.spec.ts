@@ -101,7 +101,7 @@ describe('virtual laser hardware', () => {
         api.tick(10)
         expect(status.toolhead.position).toEqual([40, 30, 5, 0])
         const frame = 'laser-frame-' + 'c'.repeat(32) + '.gcode'
-        api.upload(frame, frameProgram(path.frame, 0.25, 1000, [0, 0], [220, 220])!)
+        api.upload(frame, frameProgram(path.frame, 0.25, 1000, 3000, [0, 0], [220, 220])!)
         arm()
         start(frame)
         api.tick(10)
@@ -192,7 +192,10 @@ describe('virtual laser hardware', () => {
         const { api, configure, script, start, status } = setup()
         configure({ ...config, s_max: 255 })
         const filename = 'laser-frame-' + 'b'.repeat(32) + '.gcode'
-        api.upload(filename, frameProgram({ minX: 60, minY: 60, maxX: 160, maxY: 160 }, 0.5, 255, [0, 0], [220, 220])!)
+        api.upload(
+            filename,
+            frameProgram({ minX: 60, minY: 60, maxX: 160, maxY: 160 }, 0.5, 255, 3000, [0, 0], [220, 220])!
+        )
         script('LASER_ARM MOTION=1')
         start(filename)
         api.tick(2)

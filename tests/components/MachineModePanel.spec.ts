@@ -189,7 +189,7 @@ describe('MachineModePanel', () => {
         }
         expect(send).toHaveBeenCalledTimes(1)
         expect(send).toHaveBeenCalledWith(
-            'SAVE_GCODE_STATE NAME=_ui_movement\nG90\nG1 Y42.5 F6000\nRESTORE_GCODE_STATE NAME=_ui_movement'
+            'SAVE_GCODE_STATE NAME=_ui_movement\nG90\nG1 Y42.5 F600\nRESTORE_GCODE_STATE NAME=_ui_movement'
         )
     })
 
@@ -210,7 +210,7 @@ describe('MachineModePanel', () => {
         machine.mode = 'laser'
         await Vue.nextTick()
         const field = vm.$el.querySelector<HTMLInputElement>('.xy-speed input[type="number"]')!
-        expect(field.value).toBe('6000')
+        expect(field.value).toBe('600')
         for (const value of ['7123.5', '0', '-1', '']) {
             field.value = value
             field.dispatchEvent(new Event('input'))
@@ -265,7 +265,7 @@ describe('MachineModePanel', () => {
         expect(vm.$el.querySelector<HTMLButtonElement>('.jog-row + .jog-row button')?.disabled).toBe(true)
         xy('-10').click()
         expect(send).toHaveBeenCalledWith(
-            'SAVE_GCODE_STATE NAME=_ui_movement\nG91\nG1 X-10 F6000\nRESTORE_GCODE_STATE NAME=_ui_movement'
+            'SAVE_GCODE_STATE NAME=_ui_movement\nG91\nG1 X-10 F600\nRESTORE_GCODE_STATE NAME=_ui_movement'
         )
         laser.armed = true
         await Vue.nextTick()

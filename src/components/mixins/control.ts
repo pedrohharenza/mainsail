@@ -1,3 +1,4 @@
+import { defaultXySpeed } from '@/store/gui/xySpeed'
 import Vue from 'vue'
 import Component from 'vue-class-component'
 
@@ -12,7 +13,7 @@ export default class ControlMixin extends Vue {
     }
 
     get feedrateXY() {
-        return this.$store.state.gui.control?.feedrateXY ?? 100
+        return this.$store.state.gui.control?.feedrateXY ?? defaultXySpeed
     }
 
     get feedrateZ() {
