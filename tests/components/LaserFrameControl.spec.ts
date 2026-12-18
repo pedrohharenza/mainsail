@@ -128,7 +128,49 @@ describe('laser framing dashboard', () => {
         await vi.waitFor(() => expect(frame()?.getAttribute('x')).toBe('40'))
         expect(frame()?.getAttribute('y')).toBe('30')
         expect(vm.$el.querySelector('.plot path.secondary--text')?.getAttribute('d')).toContain('M40 30L80 30')
-        expect(vm.$el.querySelector('.plot')?.textContent).toContain('G54')
+        expect(vm.$el.querySelector('.plot')?.textContent).not.toContain('G54')
+        expect(vm.$el.querySelector('.plot .work-origin')?.getAttribute('stroke')).toBe('#fff')
+        expect(vm.$el.querySelector('.plot .work-origin')?.getAttribute('d')).toBe('M-3 -3L3 3 M-3 3L3 -3')
+    })
+
+    it('toggles preview paths independently and leaves a button to restore each hidden label', async () => {
+        const filename = 'laser-arrow.gcode'
+        vi.spyOn(axios, 'get').mockResolvedValue({ data: new Blob() })
+        vi.stubGlobal(
+            'Worker',
+            class {
+                onmessage!: (event: { data: ReturnType<typeof parseLaserPath> }) => void
+                postMessage() {
+                    this.onmessage({ data: parseLaserPath(files.get(filename)!) })
+                }
+                terminate() {}
+            }
+        )
+        const { api, request } = mount(false, true, filename)
+        await vi.waitFor(() => expect(vm.$el.querySelectorAll('.legend-toggle')).toHaveLength(3))
+        const items = [
+            ['Engraving', 'path.secondary--text'],
+            ['Travel', 'path[stroke-dasharray]'],
+            ['FramePath', 'rect.frame[stroke-dasharray]'],
+        ]
+        for (const [label, selector] of items) {
+            const name = i18n.t('LivePosition.' + label).toString()
+            const toggle = vm.$el.querySelector<HTMLButtonElement>(`.legend-toggle[aria-label="${name}"]`)!
+            const layer = vm.$el.querySelector<SVGElement>('.plot ' + selector)!
+            toggle.click()
+            await Vue.nextTick()
+            expect(toggle.getAttribute('aria-pressed')).toBe('false')
+            expect(toggle.textContent?.trim()).toBe('')
+            expect(layer.style.display).toBe('none')
+            expect(vm.$el.querySelectorAll('.legend-toggle[aria-pressed="true"]')).toHaveLength(2)
+            toggle.click()
+            await Vue.nextTick()
+            expect(layer.style.display).not.toBe('none')
+            expect(toggle.textContent).toContain(name)
+        }
+        expect(request).not.toHaveBeenCalled()
+        expect(api.machine.running).toBe(false)
+        expect(axios.get).toHaveBeenCalledTimes(1)
     })
 
     it('keeps the selected arrow visible while the marker follows the frame and after stopping', async () => {
@@ -158,7 +200,17 @@ describe('laser framing dashboard', () => {
         await Vue.nextTick()
         expect(drawing()).toBe(arrow.engraving)
         expect(vm.$el.querySelector('.plot rect[stroke-dasharray]')?.getAttribute('width')).toBe('120')
-        expect(vm.$el.querySelector<SVGElement>('.simulation-marker')?.style.transform).toBe('translate(170px,75px)')
+        const marker = vm.$el.querySelector<SVGElement>('.simulation-marker')!
+        expect(marker.style.transform).toBe('translate(170px,75px)')
+        const toggle = vm.$el.querySelector('.simulation-cross')!.closest('button')!
+        toggle.click()
+        await Vue.nextTick()
+        expect(marker.parentElement?.getAttribute('visibility')).toBe('hidden')
+        toggle.click()
+        await Vue.nextTick()
+        expect(vm.$el.querySelector('.simulation-marker')).toBe(marker)
+        expect(marker.parentElement?.getAttribute('visibility')).toBe('visible')
+        expect(api.machine.running).toBe(true)
         Array.from(buttons()).at(-1)!.click()
         await Vue.nextTick()
         expect(api.machine.running).toBe(false)
@@ -214,15 +266,25 @@ describe('laser framing dashboard', () => {
         Vue.set(printer.laser, 'motion_armed', true)
         Vue.set(printer.laser, 'motion_sync_enabled', true)
         await Vue.nextTick()
-        expect(buttons()[2].disabled).toBe(true)
-        const confirm = vm.$el.querySelector<HTMLInputElement>('input[type="checkbox"]')!
-        confirm.click()
-        await Vue.nextTick()
+        expect(vm.$el.querySelector('input[type="checkbox"]')).toBeNull()
         expect(buttons()[2].disabled).toBe(false)
-        buttons()[1].click()
+        buttons()[2].click()
         await Vue.nextTick()
-        expect(buttons()[2].disabled).toBe(true)
+        expect(vm.$el.textContent).toContain(i18n.t('LivePosition.FrameConfirm'))
+        buttons()[2].click() // Cancel
+        await Vue.nextTick()
+        expect(buttons()).toHaveLength(3)
+        buttons()[2].click()
+        await Vue.nextTick()
+        buttons()[1].click() // Changing power invalidates the prompt.
+        await Vue.nextTick()
+        expect(buttons()).toHaveLength(3)
         expect(axios.post).not.toHaveBeenCalled()
+        buttons()[2].click()
+        await Vue.nextTick()
+        buttons()[3].click() // Confirm
+        await vi.waitFor(() => expect(api.machine.running).toBe(true))
+        expect(axios.post).toHaveBeenCalledOnce()
     })
 
     it('does not start a file if arming expires during upload', async () => {

@@ -28,16 +28,20 @@
                     {{ p }}%
                 </v-btn>
             </div>
-            <v-alert v-if="requiresConfirmation" dense outlined type="warning">
-                {{ $t('LivePosition.FrameMotion') }}
-                <v-checkbox v-model="confirmed" dense hide-details :label="$t('LivePosition.FrameConfirm')" />
-            </v-alert>
             <div v-if="reason" class="mb-2 text--secondary">{{ $t('LivePosition.' + reason) }}</div>
+            <div v-if="confirming && requiresConfirmation && !reason" @keydown.esc="resetConfirmation">
+                <p class="mb-2">{{ $t('LivePosition.FrameConfirm') }}</p>
+                <div class="d-flex justify-end">
+                    <v-btn small text @click="resetConfirmation">{{ $t('Buttons.Cancel') }}</v-btn>
+                    <v-btn small color="warning" @click="confirmFrame">{{ $t('Buttons.Confirm') }}</v-btn>
+                </div>
+            </div>
             <v-btn
+                v-else
                 block
                 small
                 :color="requiresConfirmation ? 'warning' : 'secondary'"
-                :disabled="!!reason || (requiresConfirmation && !confirmed) || pending"
+                :disabled="!!reason || pending"
                 :loading="pending"
                 @click="start">
                 <v-icon small left>{{ mdiVectorRectangle }}</v-icon>
@@ -66,6 +70,7 @@ export default class LaserFrameControl extends BaseMixin {
     readonly powers = framePowers
     power: number = framePowers[0]
     runningSpeed = 0
+    confirming = false
     confirmed = false
     pending = false
     ownedFile = ''
@@ -141,14 +146,23 @@ export default class LaserFrameControl extends BaseMixin {
 
     @Watch('speed')
     speedChanged() {
-        if (!this.pending) this.confirmed = false
+        if (!this.pending) this.resetConfirmation()
     }
 
     @Watch('path')
     @Watch('motion')
     @Watch('power')
+    @Watch('reason')
+    @Watch('requiresConfirmation')
     resetConfirmation() {
-        this.confirmed = false
+        this.confirming = this.confirmed = false
+    }
+
+    confirmFrame() {
+        if (!this.confirming || !this.requiresConfirmation || this.reason || this.pending) return
+        this.confirming = false
+        this.confirmed = true
+        void this.start()
     }
 
     beforeDestroy() {
@@ -160,7 +174,11 @@ export default class LaserFrameControl extends BaseMixin {
         const program = this.program
         const motion = this.motion
         const source = this.path
-        if (this.pending || this.reason || !program || (this.requiresConfirmation && !this.confirmed)) return
+        if (this.pending || this.reason || !program) return
+        if (this.requiresConfirmation && !this.confirmed) {
+            this.confirming = true
+            return
+        }
         this.pending = true
         let uploaded = ''
         try {

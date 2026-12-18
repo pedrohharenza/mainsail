@@ -87,7 +87,7 @@ describe('MachineModePanel', () => {
 
     afterEach(() => vm.$destroy())
 
-    it('requires explicit output support and a closed interlock for stationary PWM', async () => {
+    it('requires output support and checks configured interlocks for stationary PWM', async () => {
         const { machine, laser, send, gcode } = mount(true)
         machine.mode = 'laser'
         Vue.set(gcode.commands, 'LASER_AIM', {})
@@ -98,13 +98,21 @@ describe('MachineModePanel', () => {
         await Vue.nextTick()
         const hold = button('AimHold')!
         expect(hold.disabled).toBe(true)
-        laser.interlock = 'unconfigured'
         Vue.set(laser, 'aim_enabled', true)
-        await Vue.nextTick()
-        expect(hold.disabled).toBe(true)
-        laser.interlock = 'closed'
-        await Vue.nextTick()
-        expect(hold.disabled).toBe(false)
+        for (const state of ['open', 'unknown', undefined, 'unexpected']) {
+            Vue.set(laser, 'interlock', state)
+            await Vue.nextTick()
+            expect(hold.disabled).toBe(true)
+        }
+        for (const state of ['unconfigured', 'closed']) {
+            laser.interlock = state
+            await Vue.nextTick()
+            expect(hold.disabled).toBe(false)
+        }
+        expect(vm.$el.querySelector('.laser-aim .warning--text')).toBeNull()
+        expect(vm.$el.querySelector('.aim-help')?.textContent).toContain(
+            i18n.t('MachineMode.AimPwmHelp', { seconds: 0.25 })
+        )
         hold.dispatchEvent(new MouseEvent('pointerdown'))
         expect(send).toHaveBeenCalledWith('LASER_AIM PERCENT=0.25 MOTION=1')
         laser.interlock = 'open'
