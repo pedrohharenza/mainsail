@@ -43,6 +43,21 @@
                     {{ $t('LaserJob.Start') }}
                 </v-btn>
             </div>
+            <div
+                v-if="filename && (estimateTime || estimateCommand)"
+                class="d-flex align-center justify-center flex-wrap mb-2">
+                <span v-if="estimateTime">{{ $t('LaserJob.KlipperEstimate', { time: estimateTime }) }}</span>
+                <v-btn
+                    v-if="estimateCommand"
+                    class="mx-1"
+                    small
+                    text
+                    color="secondary"
+                    :loading="estimating"
+                    @click="estimateFile">
+                    {{ $t('LaserJob.Estimate') }}
+                </v-btn>
+            </div>
             <start-print-dialog
                 v-if="confirmStart && canEngrave && selectedFile"
                 v-model="confirmStart"
@@ -218,7 +233,8 @@
 <script lang="ts">
 import { Component, Prop, Watch } from 'vue-property-decorator'
 import axios from 'axios'
-import { escapePath } from '@/plugins/helpers'
+import { escapePath, formatPrintTime } from '@/plugins/helpers'
+import { laserEstimate } from '@/store/printer/helpers'
 import type { FileStateGcodefile } from '@/store/files/types'
 import StartPrintDialog from '@/components/dialogs/StartPrintDialog.vue'
 import { mdiPlay, mdiFolderOpenOutline } from '@mdi/js'
@@ -237,6 +253,42 @@ export default class LivePositionPanel extends BaseMixin {
     readonly mdiPlay = mdiPlay
     confirmStart = false
     loadedVersion = ''
+
+    estimating = false
+
+    get estimateTime() {
+        const seconds = laserEstimate(this.$store.state.printer.laser, this.filename)
+        return seconds ? formatPrintTime(Math.max(1, Math.round(seconds))) : ''
+    }
+
+    get estimateCommand() {
+        const printer = this.$store.state.printer
+        const laser = printer.laser
+        if (
+            !this.laserFilesEnabled ||
+            !this.klipperReadyForGui ||
+            this.printerIsPrinting ||
+            !this.selectedFile ||
+            !this.path ||
+            this.loadedVersion !== this.fileVersion ||
+            laser?.state !== 'idle' ||
+            laser.armed ||
+            !('LASER_ESTIMATE' in (printer.gcode?.commands ?? {})) ||
+            /[\r\n]/.test(this.filename)
+        )
+            return ''
+        return 'LASER_ESTIMATE FILENAME=' + JSON.stringify(this.filename)
+    }
+
+    async estimateFile() {
+        if (!this.estimateCommand || this.estimating) return
+        this.estimating = true
+        try {
+            await this.$store.dispatch('printer/sendGcode', this.estimateCommand)
+        } finally {
+            this.estimating = false
+        }
+    }
 
     get selectedFile() {
         return this.machineFiles.find((item) => item.full_filename === this.filename)

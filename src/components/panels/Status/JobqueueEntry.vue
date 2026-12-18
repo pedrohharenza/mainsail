@@ -16,6 +16,7 @@
             </div>
             <laser-file-summary
                 v-if="isLaserMode && laserData"
+                :filename="job.filename"
                 :data="laserData"
                 :estimate="job.metadata?.estimated_time" />
             <small v-else-if="!isLaserMode && description" class="text-truncate">{{ description }}</small>

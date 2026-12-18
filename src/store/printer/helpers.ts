@@ -143,7 +143,16 @@ export const sortMiscellaneous = (a: PrinterStateMiscellaneous, b: PrinterStateM
     return 0
 }
 
-// Prefer the generator at startup, then give measured file progress more weight.
+// Klipper retains the last scan, including after the selected file changes.
+export function laserEstimate(laser: PrinterState['laser'], filename?: string): number | undefined {
+    const estimate = laser?.file_estimate
+    if (!estimate || !filename || estimate.filename !== filename.replace(/^\/+/, '')) return
+    if (laser.continuous_motion != null && estimate.continuous !== laser.continuous_motion) return
+    if (laser.g54_origin?.some((value, index) => value !== estimate.g54_origin?.[index])) return
+    if (Number.isFinite(estimate.seconds) && estimate.seconds > 0) return estimate.seconds
+}
+
+// Prefer the initial estimate at startup, then give measured file progress more weight.
 export function laserRemaining(elapsed: number, progress: number, estimate?: number): number {
     if (progress >= 1) return 0
     const predicted = estimate && estimate > elapsed ? estimate - elapsed : 0

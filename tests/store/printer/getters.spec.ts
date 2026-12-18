@@ -440,6 +440,60 @@ describe('printer/getters', () => {
             current_file: { filename: 'a.gcode', modified: 0, size: 1, filament_total: 1000, estimated_time: 500 },
         })
 
+        it('uses Klipper preflight before file metadata arrives and updates the ETA with progress', () => {
+            const printer = state()
+            printer.machine_mode = { mode: 'laser' }
+            printer.print_stats.state = 'printing'
+            printer.print_stats.filename = 'boards/a.gcode'
+            printer.virtual_sdcard.progress = 0
+            printer.laser = { simulation: false, file_estimate: null }
+            const store = createStore(printer)
+            expect(store.getters['printer/estimatedTimeAvg']).toBe(0)
+            mutations.setStatus(printer as PrinterState, {
+                laser: {
+                    file_estimate: {
+                        filename: 'boards/a.gcode',
+                        seconds: 422.5,
+                        continuous: false,
+                        moves: 1300,
+                        queue_starts: 1300,
+                        start_position: [0, 0],
+                        g54_origin: [0, 0],
+                    },
+                },
+            })
+            expect(store.getters['printer/estimatedTimeAvg']).toBe(323)
+            expect(store.getters['printer/estimatedTimeEta']).toBe(Date.now() + 323000)
+            printer.virtual_sdcard.progress = 0.25
+            expect(store.getters['printer/estimatedTimeAvg']).toBe(317)
+            printer.print_stats.state = 'paused'
+            expect(store.getters['printer/estimatedTimeEta']).toBe(0)
+        })
+
+        it('falls back to file metadata for stale or invalid estimates and simulated previews', () => {
+            const printer = state()
+            printer.machine_mode = { mode: 'laser' }
+            printer.current_file.laser = { estimatedTime: 600 }
+            printer.virtual_sdcard.progress = 0
+            const estimate = { filename: 'a.gcode', seconds: 360, continuous: true, g54_origin: [0, 0] }
+            printer.laser = { simulation: false, file_estimate: estimate, continuous_motion: true }
+            expect(getter(printer, 'estimatedTimeAvg')).toBe(260)
+            for (const change of [
+                { filename: 'other/a.gcode' },
+                { seconds: NaN },
+                { seconds: 0 },
+                { continuous: false },
+                { g54_origin: [1, 0] },
+            ]) {
+                printer.laser.g54_origin = [0, 0]
+                printer.laser.file_estimate = { ...estimate, ...change }
+                expect(getter(printer, 'estimatedTimeAvg')).toBe(500)
+            }
+            printer.laser.file_estimate = estimate
+            printer.laser.simulation = true
+            expect(getter(printer, 'estimatedTimeAvg')).toBe(500)
+        })
+
         it('uses the same laser estimate for remaining time and ETA even with filament preferences', () => {
             const printer = state()
             printer.machine_mode = { mode: 'laser' }
