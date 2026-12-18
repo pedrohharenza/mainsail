@@ -9,7 +9,11 @@
         </td>
         <td class="pr-2">
             <div class="d-block text-truncate" :style="styleContentTdWidth">{{ item.filename }}</div>
-            <laser-file-summary v-if="isLaserMode && laserData" :data="laserData" :estimate="item.estimated_time" />
+            <laser-file-summary
+                v-if="isLaserMode && laserData"
+                :filename="item.full_filename"
+                :data="laserData"
+                :estimate="item.estimated_time" />
             <small v-else-if="!isLaserMode && existsMetadata">{{ description }}</small>
         </td>
         <td>

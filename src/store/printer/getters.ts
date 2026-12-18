@@ -13,6 +13,7 @@ import {
 } from '@/store/printer/types'
 import {
     averageTimes,
+    laserEstimate,
     laserRemaining,
     CONTROLLABLE_FANS,
     DEFAULT_MAX_TEMP,
@@ -437,11 +438,12 @@ export const getters: GetterTree<PrinterState, RootState> = {
         if (_state.machine_mode?.mode === 'laser') {
             const file = _state.current_file
             const stats = _state.print_stats
-            const estimate =
+            const planner = _state.laser?.simulation ? undefined : laserEstimate(_state.laser, stats?.filename)
+            const metadata =
                 file && file.filename === stats?.filename
                     ? (file.laser?.estimatedTime ?? file.estimated_time)
                     : undefined
-            return laserRemaining(getters.laserElapsed, getters.printPercent, estimate)
+            return laserRemaining(getters.laserElapsed, getters.printPercent, planner ?? metadata)
         }
         const selected = (rootState.gui?.general?.calcEstimateTime ?? []).filter((type: string) =>
             ['file', 'filament'].includes(type)

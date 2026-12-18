@@ -121,6 +121,15 @@ export type KlipperPrinterObjectMap = {
         aim_preview_timeout?: number
         simulator_config?: VirtualLaserConfig
         continuous_motion?: boolean
+        file_estimate?: {
+            filename: string
+            seconds: number
+            moves: number
+            queue_starts: number
+            continuous: boolean
+            start_position: number[]
+            g54_origin: number[]
+        } | null
         pwm_pulse_time?: number
         entry_speed?: number
         state: string
