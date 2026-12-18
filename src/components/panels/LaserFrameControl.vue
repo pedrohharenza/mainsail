@@ -2,7 +2,7 @@
     <div v-if="running || (path && !jobFile)" class="px-3 pb-3 text-caption">
         <v-divider class="mb-3" />
         <div v-if="running" class="d-flex align-center">
-            <span>{{ $t('LivePosition.FrameRunning', { power }) }}</span>
+            <span>{{ $t('LivePosition.FrameRunning', { power, speed: runningSpeed }) }}</span>
             <v-spacer />
             <v-btn small color="error" @click="stop">{{ $t('LivePosition.FrameStop') }}</v-btn>
         </div>
@@ -51,6 +51,7 @@
 import axios from 'axios'
 import { mdiVectorRectangle } from '@mdi/js'
 import { Component, Prop, Watch } from 'vue-property-decorator'
+import { xySpeedMmMin } from '@/store/gui/xySpeed'
 import BaseMixin from '@/components/mixins/base'
 import type { FileUploadResponse } from '@/types/moonraker/FileManagerRPC'
 import { parseLaserPath, type LaserPath } from './laserPath'
@@ -64,6 +65,7 @@ export default class LaserFrameControl extends BaseMixin {
     readonly mdiVectorRectangle = mdiVectorRectangle
     readonly powers = framePowers
     power: number = framePowers[0]
+    runningSpeed = 0
     confirmed = false
     pending = false
     ownedFile = ''
@@ -89,9 +91,20 @@ export default class LaserFrameControl extends BaseMixin {
         return this.motion && !(this.isSimulator && this.laser?.simulator_config)
     }
 
+    get speed() {
+        return xySpeedMmMin(this.$store.state.gui?.control?.feedrateXY)
+    }
+
     get program() {
         const t = this.$store.state.printer.toolhead
-        return frameProgram(this.bounds, this.power, this.laser?.s_max ?? NaN, t?.axis_minimum, t?.axis_maximum)
+        return frameProgram(
+            this.bounds,
+            this.power,
+            this.laser?.s_max ?? NaN,
+            this.speed,
+            t?.axis_minimum,
+            t?.axis_maximum
+        )
     }
 
     originMatches(origin?: number[]) {
@@ -126,6 +139,11 @@ export default class LaserFrameControl extends BaseMixin {
         return ''
     }
 
+    @Watch('speed')
+    speedChanged() {
+        if (!this.pending) this.confirmed = false
+    }
+
     @Watch('path')
     @Watch('motion')
     @Watch('power')
@@ -138,6 +156,7 @@ export default class LaserFrameControl extends BaseMixin {
     }
 
     async start() {
+        const speed = this.speed
         const program = this.program
         const motion = this.motion
         const source = this.path
@@ -182,11 +201,13 @@ export default class LaserFrameControl extends BaseMixin {
                 (motion && !laser.motion_sync_enabled) ||
                 (this.requiresConfirmation && !this.confirmed) ||
                 (this.isSimulator && !laser.simulator_config) ||
-                frameProgram(this.bounds, this.power, laser.s_max ?? NaN, t.axis_minimum, t.axis_maximum) !== program
+                frameProgram(this.bounds, this.power, laser.s_max ?? NaN, speed, t.axis_minimum, t.axis_maximum) !==
+                    program
             )
                 throw Error('Frame session changed')
             const path = parseLaserPath(program)
             if ('error' in path) throw Error('Invalid frame path')
+            this.runningSpeed = speed
             this.ownedFile = filename
             this.$emit('frame', { filename, path })
             await this.$socket.request('printer.print.start', { filename })

@@ -13,10 +13,12 @@ export function frameProgram(
     bounds: FrameBounds | null,
     percent: number,
     sMax: number,
+    speed: number,
     minimum?: number[],
     maximum?: number[]
 ): string | null {
     if (!bounds || !minimum || !maximum || !framePowers.some((p) => p === percent)) return null
+    if (!Number.isFinite(speed) || speed <= 0 || String(speed).includes('e')) return null
     const coords = [bounds.minX, bounds.minY, bounds.maxX, bounds.maxY]
     const [x, y, right, top] = coords.map((n) => Number(n.toFixed(6)))
     if (right <= x || top <= y) return null
@@ -27,9 +29,9 @@ export function frameProgram(
     return [
         '; MACHINE_MODE: LASER',
         'G90',
-        `G0 X${x} Y${y} F3000`,
+        `G0 X${x} Y${y} F${speed}`,
         `M3 S${power}`,
-        `G1 X${right} Y${y} F3000`,
+        `G1 X${right} Y${y} F${speed}`,
         `G1 X${right} Y${top}`,
         `G1 X${x} Y${top}`,
         `G1 X${x} Y${y}`,

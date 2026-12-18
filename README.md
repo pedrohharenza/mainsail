@@ -127,8 +127,9 @@ validated rectangular frame jobs can run.
 To check placement, select **laser-arrow.gcode** in **Live position**. The dashed rectangle should measure
 120 × 70 mm, enclosing the arrow while excluding both the approach and exit moves.
 Choose **0.25%** or **0.5%**, click **Arm simulation**, then **Simulate frame**.
-The preview travels to the first corner with power off, traces the four sides once at a requested
-3000 mm/min and disarms. The engraving stays visible while the cyan cross follows the dashed rectangle.
+The preview travels to the first corner with power off, traces the four sides once and disarms.
+Both moves use the dashboard XY speed selected when framing starts. The default is 600 mm/min.
+Saved speeds are preserved. Changes during framing apply to the next frame. Engraving uses the file's feed rates. The engraving stays visible while the cyan cross follows the dashed rectangle.
 Use **Stop frame** to cancel. Mainsail uploads a separate temporary frame file
 and removes it after completion or cancellation while the dashboard stays connected.
 

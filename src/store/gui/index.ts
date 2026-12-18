@@ -1,3 +1,4 @@
+import { defaultXySpeed } from '@/store/gui/xySpeed'
 import { GuiState } from '@/store/gui/types'
 import { RootState } from '@/store/types'
 import { Module } from 'vuex'
@@ -42,7 +43,7 @@ export const getDefaultState = (): GuiState => {
             actionButton: null,
             hideDuringPrint: false,
             enableXYHoming: false,
-            feedrateXY: 100,
+            feedrateXY: defaultXySpeed,
             stepsXY: [100, 10, 1],
             feedrateZ: 25,
             offsetsZ: [0.005, 0.01, 0.025, 0.05],

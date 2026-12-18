@@ -268,6 +268,7 @@
 </template>
 
 <script lang="ts">
+import { defaultXySpeed } from '@/store/gui/xySpeed'
 import { Component, Mixins, Ref } from 'vue-property-decorator'
 import BaseMixin from '@/components/mixins/base'
 import ControlMixin from '@/components/mixins/control'
@@ -564,7 +565,7 @@ export default class SettingsControlTab extends Mixins(BaseMixin, ControlMixin, 
     }
 
     blurFeedrateXY() {
-        if (!(this.feedrateXY > 0)) this.feedrateXY = 100
+        if (!(this.feedrateXY > 0)) this.feedrateXY = defaultXySpeed
     }
 
     blurFeedrateZ() {
